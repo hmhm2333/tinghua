@@ -1,0 +1,97 @@
+# Agent 第一笔 · tinghua/1
+
+在白纸上试画一片青叶。宿主先看图，批准后再保存，最后从磁盘读回这一笔。任选下面一种入口，在空目录运行。两种入口都需要听画安装包（运行 `tinghua device` 查看渲染设备）、Python 3.12 和 NumPy 2.x。已有本地源码或 wheel 的安装方法见 [README](README.md)。
+
+宿主选定可信的本地作品和未占用的 PNG 路径。只让来宾提交 JSON 数据。分组筛选只限制返回内容，宿主仍需校验允许修改的笔。用 `python -m tinghua agent --schema` 或 `tinghua.agent.tools()` 发现默认工具，把工具名放在顶层 `op`，参数与它并列。文件路径和接受权限由宿主单独控制。`confirm` 只校验提案，不能代替批准。
+
+默认工具只有 index、strokes、view 和 preview。可信宿主可以用 `tinghua agent --schema --allow-accept` 查看保存所需字段。实际保存也要明确传入完整的 `--allow-accept`，并提供所批准试稿的版本和确认值。
+
+## 命令行 · PowerShell 7.4+
+
+每条 `python -m tinghua` 都启动新进程，也可换成安装后的 `tinghua`。每次 `agent` 从标准输入读一个 JSON 对象，或用 `--request 文件名` 读取 UTF-8 JSON。单次请求上限 8 MiB。
+
+~~~powershell
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $true
+python -m tinghua new leaf.th --design 160 100 --pixels 400 200
+function Invoke-LeafTool($Request, [string[]]$Options = @()) {
+    $Request | ConvertTo-Json -Depth 8 -Compress |
+        python -m tinghua agent leaf.th @Options | ConvertFrom-Json
+}
+$base = Invoke-LeafTool @{op='index'}
+$before = Invoke-LeafTool @{op='view'} @('--output','before.png')
+if ($base.current -ne $before.current) { throw 'Read the work again' }
+$leaf = @{op='add'; id='tip'; owner='plant'; top=$true
+          xy=@(30,78,70,39,130,22); w=@(1,12,0.3)
+          p=@(0.8,1,0.6); rgb=@(28,123,96)}
+$patch = @{op='preview'; current=$base.current; edits=@($leaf)}
+$trial = Invoke-LeafTool $patch @('--output','trial.png')
+$trial.changes
+~~~
+
+查看两张 PNG。要拒绝就停在这里。只有宿主批准这张试稿后，才在同一 PowerShell 会话执行下一段。
+
+~~~powershell
+$take = @{op='accept'; current=$patch.current; edits=$patch.edits; confirm=$trial.confirm}
+$saved = Invoke-LeafTool $take @('--allow-accept')
+$after = Invoke-LeafTool @{op='view'} @('--output','after.png')
+$read = Invoke-LeafTool @{op='strokes'; groups=@('plant')}
+if ($saved.current -eq $base.current -or $after.current -ne $saved.current -or
+    $read.current -ne $saved.current -or $read.count -ne 1 -or
+    $read.strokes[0].id -ne 'tip' -or $after.view.rgb_sha256 -ne $trial.view.rgb_sha256) {
+    throw 'Check the reopened work'
+}
+$read.strokes
+~~~
+
+## Python
+
+保存为 `leaf.py`，执行 `python leaf.py`。在提示处查看 `before.png` 和 `trial.png`。输入 `yes` 保存，其他输入丢弃试稿，白纸仍在。
+
+~~~python
+from tinghua.agent import handle
+from tinghua.model import Canvas, Conflict
+from tinghua.sheet import Sheet
+
+work = "leaf.th"
+Sheet.create(work, canvas=Canvas(160, 100, pixels=(400, 200)))
+base = handle(work, {"op": "index"})
+before = handle(work, {"op": "view"}, output="before.png")
+if before["current"] != base["current"]:
+    raise Conflict("Read the work again")
+
+leaf = {"op": "add", "id": "tip", "owner": "plant", "top": True,
+        "xy": [30, 78, 70, 39, 130, 22], "w": [1, 12, 0.3],
+        "p": [0.8, 1, 0.6], "rgb": [28, 123, 96]}
+patch = {"current": base["current"], "edits": [leaf]}
+trial = handle(work, {"op": "preview", **patch}, output="trial.png")
+print(trial["changes"])
+if input("Keep trial.png? [yes/no] ") != "yes":
+    raise SystemExit()
+
+take = {"op": "accept", **patch, "confirm": trial["confirm"]}
+saved = handle(work, take, allow_accept=True)
+assert Sheet.open(work).token == saved["current"] != base["current"]
+after = handle(work, {"op": "view"}, output="after.png")
+read = handle(work, {"op": "strokes", "groups": ["plant"]})
+assert after["current"] == read["current"] == saved["current"]
+assert after["view"]["rgb_sha256"] == trial["view"]["rgb_sha256"]
+assert [s["id"] for s in read["strokes"]] == ["tip"]
+
+# 只重试旧的试画请求，验证过期保护。
+try:
+    handle(work, {"op": "preview", **patch})
+except Conflict:
+    print("Conflict", handle(work, {"op": "index"})["groups"])
+else:
+    raise AssertionError("Stale preview succeeded")
+~~~
+
+## 看懂结果，再接下一笔
+
+- 原点在左上，向右为 x，向下为 y。`xy`、半宽 `w` 和裁剪框 `box` 都用设计单位。读 `index.canvas` 的 `offset` 和 `scale`，按 `像素位置 = 偏移 + 设计位置 × 比例` 换算。这里 160 × 100 的纸居中放进 400 × 200 像素，比例 2，偏移 [40, 0]。起点 (30, 78) 映到 (100, 156)。
+- 试稿应比白纸多一笔 `tip`，`changes.pixels` 大于零。试画返回的 `count` 仍是已存的 0。接受后重开应为 1。无 PNG 目标时，默认读 `view.rows` 和本张图的 `palette`。裁剪只影响返回的视图，`changes.pixel_box` 始终覆盖全图差异，用左上含、右下不含的像素边界。
+- 已有作品跳过新建。先读 `index` 和 `view`，再按 `groups` 读 `strokes`。多次读取须核对同一 `current`。下一次改色只需把 `edits` 换成 `[{"id":"tip","rgb":[42,88,135]}]`，保持原绘制顺序。每次试画都从已接受版本出发。
+- 接受后再执行 `Invoke-LeafTool $patch` 应失败。CLI 返回非零退出码，标准错误中的 JSON 含 `"error": "Conflict"`。Python 抛出 `Conflict`。保存、撤销或重做后，即使画面看起来一样，也要丢弃旧提案和确认值，重读当前图与笔，重新决定、试画和审批。不要给旧请求换上新版本号直接提交。
+
+更多插笔位置、格式和重演约束见 [FORMAT](FORMAT.md)。

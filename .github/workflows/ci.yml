@@ -1,0 +1,129 @@
+name: Test the installed wheel
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+
+jobs:
+  draw:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["windows-latest","ubuntu-latest","macos-latest"]' || '["windows-latest"]') }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.12'
+      - run: python -m pip install build
+      - name: Build the sdist and its wheel
+        run: python -m build
+      - name: Install in a fresh environment and run outside the checkout
+        shell: python {0}
+        run: |
+          import hashlib, json, os, subprocess, sys
+          from pathlib import Path
+
+          root = Path.cwd()
+          wheel, = (root / 'dist').glob('tinghua_engine-*.whl')
+          print(wheel.name, hashlib.sha256(wheel.read_bytes()).hexdigest(), flush=True)
+          work = Path(os.environ['RUNNER_TEMP']) / 'consumer'
+          work.mkdir()
+          os.chdir(work)
+          os.environ.pop('PYTHONPATH', None)
+          subprocess.run([sys.executable, '-m', 'venv', 'env'], check=True)
+          scripts = work / 'env' / ('Scripts' if os.name == 'nt' else 'bin')
+          py = scripts / ('python.exe' if os.name == 'nt' else 'python')
+          cli = scripts / ('tinghua.exe' if os.name == 'nt' else 'tinghua')
+          subprocess.run([py, '-I', '-m', 'pip', 'install', wheel], check=True)
+          subprocess.run([py, '-I', '-m', 'pip', 'check'], check=True)
+          subprocess.run([py, '-I', '-m', 'pip', 'freeze'], check=True)
+
+          def read(*args):
+              return json.loads(subprocess.check_output(args))
+
+          print(read(cli, 'device'), flush=True)
+          schema = read(cli, 'agent', '--schema')
+          assert schema['protocol'] == 'tinghua/1'
+          assert 'accept' not in {tool['name'] for tool in schema['tools']}
+          demo = read(cli, 'demo', 'flower.th')
+          history = read(py, '-I', '-m', 'tinghua', 'history', 'flower.th')
+          assert history['versions'][0]['strokes'] == demo['strokes'] > 0
+          export = read(cli, 'export', 'flower.th', '--output', 'flower.png')
+          assert export['snapshot'] == history['current'] == demo['snapshot']
+          assert Path('flower.png').read_bytes().startswith(b'\x89PNG\r\n\x1a\n')
+          subprocess.run([py, '-I', '-m', 'unittest', 'discover', '-s', root / 'tests', '-v'], check=True)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          name: sample-${{ runner.os }}
+          path: |
+            ${{ runner.temp }}/consumer/flower.th
+            ${{ runner.temp }}/consumer/flower.png
+          if-no-files-found: error
+          retention-days: 1
+
+  exchange:
+    if: github.event_name == 'workflow_dispatch'
+    needs: draw
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Build a local reader wheel from the same revision
+        shell: python {0}
+        run: |
+          import subprocess, sys
+          from pathlib import Path
+          subprocess.run([sys.executable, '-m', 'pip', 'wheel', '--no-deps', '-w', 'dist', '.'], check=True)
+          wheel, = Path('dist').glob('tinghua_engine-*.whl')
+          subprocess.run([sys.executable, '-m', 'pip', 'install', wheel, 'pillow'], check=True)
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          pattern: sample-*
+          path: exchange
+      - name: Check saved RGB, local replay and a separate editable copy
+        shell: python {0}
+        run: |
+          from pathlib import Path
+          from PIL import Image
+          from tinghua import saved
+          from tinghua.demo import recolor
+          from tinghua.sheet import Sheet, compare
+
+          files = sorted(Path('exchange').glob('sample-*/flower.th'))
+          assert {p.parent.name for p in files} == {'sample-Windows', 'sample-Linux', 'sample-macOS'}
+          for path in files:
+              original = path.read_bytes()
+              _, rgb = saved.picture(path)
+              with Image.open(path.with_suffix('.png')) as ref:
+                  assert ref.size == (960, 720) and ref.convert('RGB').tobytes() == rgb
+              pair = compare(path)
+              same = pair.saved.rgb == pair.local.rgb
+              print(path, 'saved RGB verified, exact local replay:', same)
+              if same:
+                  assert Sheet.open(path).current == pair.saved
+              else:
+                  try:
+                      Sheet.open(path)
+                  except ValueError as exc:
+                      assert 'replay differs' in str(exc)
+                  else:
+                      raise AssertionError('mismatched work opened for editing')
+              local = path.parent / 'new.th'
+              sheet = Sheet.create(local, pair.local.strokes)
+              proof = sheet.preview(recolor(sheet.current.strokes))
+              assert proof.rgb != sheet.current.rgb
+              sheet.accept(proof)
+              assert Sheet.open(local).current == proof
+              assert path.read_bytes() == original
