@@ -15,7 +15,7 @@ from math import ceil, floor
 
 import numpy as np
 
-from .model import DEFAULT, Canvas, Mark
+from .model import DEFAULT, PAPERS, Canvas, Mark
 
 BRUSH_VERSION = 1
 _ROWS = 32
@@ -28,10 +28,20 @@ class Stroke:
     mark: Mark
     rgb: tuple[int, int, int]
     opacity: float = 1.0
+    charge: float | None = None
+    angle: tuple[float, ...] = ()
 
     def __post_init__(self):
-        if not isinstance(self.mark, Mark) or self.mark.pen not in ("ink", "side", "dry", "lift"):
-            raise ValueError("expected an ink, side, dry or lift mark")
+        if not isinstance(self.mark, Mark) or self.mark.pen == "nib":
+            raise ValueError("expected a supported brush mark")
+        if self.charge is not None:
+            if type(self.charge) not in (float, int) or not 0 <= self.charge <= 1:
+                raise ValueError("charge must be in [0, 1]")
+            object.__setattr__(self, "charge", float(self.charge))
+        if (type(self.angle) not in (list, tuple) or len(self.angle) > 32
+                or any(type(a) not in (int, float) or not -1000 <= a <= 1000 for a in self.angle)):
+            raise ValueError("expected up to 32 angles in radians within [-1000, 1000]")
+        object.__setattr__(self, "angle", tuple(map(float, self.angle)))
         if (type(self.rgb) not in (tuple, list) or len(self.rgb) != 3
                 or any(type(c) is not int or not 0 <= c <= 255 for c in self.rgb)):
             raise ValueError("expected three integer sRGB channels in [0, 255]")
@@ -39,6 +49,17 @@ class Stroke:
             raise ValueError("opacity must be in [0, 1]")
         object.__setattr__(self, "rgb", tuple(self.rgb))
         object.__setattr__(self, "opacity", float(self.opacity))
+
+    def score(self):
+        return dict(mark=self.mark.data(), **self.load())
+
+    def load(self):
+        value = dict(rgb=list(self.rgb), opacity=self.opacity)
+        if self.charge is not None:
+            value["charge"] = self.charge
+        if self.angle:
+            value["angle"] = list(self.angle)
+        return value
 
 
 def _linear(c):
@@ -234,12 +255,25 @@ def _band(paper, stroke, path, left, top, right, bottom, origin_x, origin_y, siz
     paper[rows, cols] = (old * (255 - alpha) + color * alpha + 127) // 255
 
 
+def _validate_paint(s, canvas):
+    pen = s.mark.pen
+    if pen not in PAPERS[canvas.paper]:
+        raise ValueError(f"{pen} unavailable on {canvas.paper} paper")
+    if canvas.paper == "plain" and max(s.mark.w) > 14:
+        raise ValueError("plain paper limits half-width to 14")
+    if s.charge is not None and (canvas.paper not in ("xuan", "oil") or pen == "lift"):
+        raise ValueError("charge requires a xuan or oil paint brush")
+    if s.angle and canvas.paper == "plain":
+        raise ValueError("angle requires material paper")
+
+
 def _ordered(strokes, canvas):
     """Validate as we consume the iterable, including duplicates in generators."""
     seen = set()
     for s in strokes:
         if not isinstance(s, Stroke):
             raise ValueError("expected strokes")
+        _validate_paint(s, canvas)
         if s.mark.id in seen:
             raise ValueError("duplicate mark id")
         seen.add(s.mark.id)
@@ -264,6 +298,10 @@ def _bounds(mark, transform):
 
 def _repaint(previous, rgb, items, canvas):
     """Replay from white inside the union of old and new footprints."""
+    if canvas.paper != "plain":
+        # Transfer and raking light can affect pixels outside both old and
+        # new bounds. RGB alone cannot seed a material continuation.
+        return render(items, canvas)
     old = {s.mark.id: s for s in previous}
     new = {s.mark.id: s for s in items}
     if [k for k in old if k in new] != [k for k in new if k in old]:
@@ -293,6 +331,24 @@ def _repaint(previous, rgb, items, canvas):
 
 
 def _raster(items, canvas):
+    if canvas.paper != "plain":
+        if canvas.paper == "graphite":
+            from ._graphite import render as paint
+        elif canvas.paper == "xuan":
+            from ._xuan import render as paint
+        else:
+            from ._oil import render as paint
+        rgb = paint(items, canvas)
+        ox, oy, _ = canvas.transform
+        w, h = canvas.pixels
+        if round(ox) or round(oy):
+            page = np.frombuffer(rgb, np.uint8).reshape(h, w, 3).copy()
+            for pad, view in ((round(oy), page), (round(ox), page.transpose(1,0,2))):
+                margin = min(pad, (len(view)-1)//2)
+                if margin:
+                    view[:margin] = view[-margin:] = 255
+            return page.tobytes()
+        return rgb
     return _region(items, canvas, (0, 0, *canvas.pixels)).tobytes()
 
 

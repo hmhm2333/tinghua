@@ -64,7 +64,7 @@ def _select(lib):
 
 
 class _Engine:
-    def __init__(self):
+    def __init__(self, source='color.cl'):
         if sys.platform != 'win32' or ct.sizeof(P) != 8:
             raise Unavailable('GPU backend requires 64-bit Windows')
         try:
@@ -75,7 +75,7 @@ class _Engine:
         with ExitStack() as stack:
             self.context = self.create(stack, 'Context', (P,U,P,P,P), None, 1, ct.byref(device), None, None)
             self.queue = self.create(stack, 'CommandQueue', (P,P,Bits), self.context, device, 0)
-            src = ct.c_char_p(files(__package__).joinpath('color.cl').read_bytes())
+            src = ct.c_char_p(files(__package__).joinpath(source).read_bytes())
             program = self.create(stack, 'ProgramWithSource', (P,U,P,P), self.context, 1,
                                   ct.byref(src), None, release='Program')
             build = bind(self.lib, 'BuildProgram', I, P,U,P,ct.c_char_p,P,P)

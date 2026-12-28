@@ -1,8 +1,16 @@
-# Agent 第一笔 · tinghua/1
+# Agent 第一笔 · 普通稿与操作稿
+
+先读[从空纸作画](ATELIER.md)了解可选材料接口。普通稿用 `agent`，格式 10 的操作稿用 `work`。需要只读看稿时，两者都可用 `review`。
+
+按需读 [看稿、试笔与交接](src/tinghua/guides/PRACTICE.md) 或 `tinghua guide practice`，只把与当前问题有关的一页交给画者。
+
+格式 10 的操作稿走 [tinghua/2](ACTION_WORK.md)。用 `tinghua work --schema` 查看入口，先读当前版本、有效保护和画面，再提案。宿主保存正在审阅的候选，收到改口就撤掉旧批准。取用需要宿主单独传入 `--allow-accept`，不得将文字指令当成用户看过试稿的证据。以下示例保留给格式 7–9。
 
 在白纸上试画一片青叶。宿主先看图，批准后再保存，最后从磁盘读回这一笔。任选下面一种入口，在空目录运行。两种入口都需要听画安装包（运行 `tinghua device` 查看渲染设备）、Python 3.12 和 NumPy 2.x。已有本地源码或 wheel 的安装方法见 [README](README.md)。
 
 宿主选定可信的本地作品和未占用的 PNG 路径。只让来宾提交 JSON 数据。分组筛选只限制返回内容，宿主仍需校验允许修改的笔。用 `python -m tinghua agent --schema` 或 `tinghua.agent.tools()` 发现默认工具，把工具名放在顶层 `op`，参数与它并列。文件路径和接受权限由宿主单独控制。`confirm` 只校验提案，不能代替批准。
+
+在 0.3.0a5里，宿主可执行 `tinghua new drawing.th --paper graphite`、`tinghua new river.th --paper xuan` 或 `tinghua new lights.th --paper oil --ground 16 45 50`。先读 `index.canvas`，只使用 `pens` 列出的笔。普通稿没有此字段，只接受 ink、side、dry、lift，半宽上限 14。材质稿上限 144。改颜色可只发 id 和 rgb，其余笔锋参数保留。扁锋方向 `angle` 用弧度数组，宣纸省略 `charge` 会继续消耗余墨，显式 1 表示重新蘸满。油画空刀用 `pen: "blade", charge: 0`，仍能刮带前色。参见[材质说明](FORMAT.md#material-papers)。修改先前一笔可能改变后笔，请看整幅试稿再确认。
 
 默认工具只有 index、strokes、view 和 preview。可信宿主可以用 `tinghua agent --schema --allow-accept` 查看保存所需字段。实际保存也要明确传入完整的 `--allow-accept`，并提供所批准试稿的版本和确认值。
 

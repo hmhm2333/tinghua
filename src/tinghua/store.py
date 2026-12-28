@@ -21,6 +21,8 @@ SURFACE = 5
 IMPRINT = 6
 CPU = 7
 SIZED = 8
+MATERIAL = 9
+WORK = 10
 LIMIT = 64 << 20  # A single raw block, not the size of an artwork.
 
 
@@ -215,12 +217,15 @@ def take_over(db, seen, session):
 
 
 def publish(db, seen, *, pos, intent, revision, control, paused, text,
-            new=None, result=None, path=None):
+            new=None, result=None, path=None, expected_manifest=None):
     """The caller owns the Studio control lock. A CAS also covers other processes."""
     with db:
         db.execute("BEGIN IMMEDIATE")
         if current(db) != seen:
             raise Conflict("drawing changed before publication")
+        if expected_manifest is not None and db.execute(
+                'SELECT manifest FROM revisions WHERE id=?',(seen.snapshot,)).fetchone() != (expected_manifest,):
+            raise Conflict("work was replaced before publication")
         if new is not None:
             snapshot, manifest, pack = new
             # Earlier writers must never silently discard data they cannot understand.

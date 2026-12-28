@@ -33,6 +33,7 @@ jobs:
           work.mkdir()
           os.chdir(work)
           os.environ.pop('PYTHONPATH', None)
+          os.environ['PYTHONUTF8'] = '1'
           subprocess.run([sys.executable, '-m', 'venv', 'env'], check=True)
           scripts = work / 'env' / ('Scripts' if os.name == 'nt' else 'bin')
           py = scripts / ('python.exe' if os.name == 'nt' else 'python')
@@ -54,6 +55,17 @@ jobs:
           export = read(cli, 'export', 'flower.th', '--output', 'flower.png')
           assert export['snapshot'] == history['current'] == demo['snapshot']
           assert Path('flower.png').read_bytes().startswith(b'\x89PNG\r\n\x1a\n')
+          catalog = read(cli, 'studies')
+          assert not catalog['studies'] and len(catalog['brushes']) == 6
+          assert len(catalog['materials']) == 14
+          assert len(catalog['palettes']) == 7
+          assert read(cli, 'work', '--schema')['protocol'] == 'tinghua/2'
+          assert read(cli, 'review', 'flower.th', 'mirror.png', '--mirror')['readonly']
+          for topic in ['start', 'practice', 'samples'] + [p['guide'] for p in catalog['palettes']]:
+              assert subprocess.check_output([cli, 'guide', topic])
+          import zipfile
+          with zipfile.ZipFile(wheel) as bundle:
+              assert not any('techniques/data/' in path for path in bundle.namelist())
           subprocess.run([py, '-I', '-m', 'unittest', 'discover', '-s', root / 'tests', '-v'], check=True)
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         if: github.event_name == 'workflow_dispatch'

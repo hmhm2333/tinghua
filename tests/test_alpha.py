@@ -1,6 +1,6 @@
 """Acceptance tests using only the package under test, NumPy and the standard library."""
 from contextlib import closing, redirect_stdout
-from dataclasses import asdict, replace
+from dataclasses import replace
 from io import StringIO
 import json
 from pathlib import Path
@@ -125,14 +125,14 @@ class Alpha(TestCase):
     def test_cli_confirmation_binds_data_and_observed_version(self):
         token = self.cli('new', self.file)['current']
         score = self.root/'order.json'
-        score.write_text(json.dumps([asdict(A)]), encoding='utf8')
+        score.write_text(json.dumps([A.score()]), encoding='utf8')
         args = [self.file, score, '--if-current', token]
         view = self.cli('preview', *args, '--output', self.root/'view.png')
         self.assertEqual(self.cli('history', self.file)['current'], 0)
-        score.write_text(json.dumps([asdict(B)]), encoding='utf8')
+        score.write_text(json.dumps([B.score()]), encoding='utf8')
         with self.assertRaises(SystemExit):
             self.cli('apply', *args, '--confirm', view['confirm'])
-        score.write_text(json.dumps([asdict(A)]), encoding='utf8')
+        score.write_text(json.dumps([A.score()]), encoding='utf8')
         changed = self.cli('apply', *args, '--confirm', view['confirm'])
         self.assertEqual(changed['snapshot'], 1)
         self.assertEqual(self.cli('pick', self.file, 120, 80)['geometry']['geometry_owner'], 'stem')

@@ -1,7 +1,6 @@
 """Host-neutral tools. The host supplies work paths, image destinations and write authority."""
 from contextlib import contextmanager
 from copy import copy
-from dataclasses import asdict
 from functools import lru_cache
 from hashlib import sha256
 from math import ceil, floor
@@ -11,8 +10,8 @@ from pathlib import Path
 import numpy as np
 
 from . import store
-from .brush import Stroke
-from .model import Conflict, name
+from .brush import Stroke, _validate_paint
+from .model import Conflict, name, PAPERS
 from .preview import _png
 from .sheet import Sheet, _connect, _verify
 
@@ -21,7 +20,7 @@ from .sheet import Sheet, _connect, _verify
 _verify_current = lru_cache(maxsize=1)(_verify)
 
 PROTOCOL = 'tinghua/1'
-_FIELDS = {'owner','xy','w','p','pen','rgb','opacity'}
+_FIELDS = {'owner','xy','w','p','pen','rgb','opacity','charge','angle'}
 
 
 def _object(props, required=()):
@@ -36,12 +35,17 @@ def tools(*, allow_accept=False):
     """JSON tool definitions. Dispatch a call as {op: tool.name, ...arguments}."""
     string = dict(type='string')
     number = dict(type='number')
-    widths = _array(dict(type='number', minimum=.1, maximum=14), minItems=1, maxItems=32)
+    widths = _array(dict(type='number', minimum=.1, maximum=144, description="Maximum 14 on plain paper, 144 on material paper."), minItems=1, maxItems=32)
     pressures = _array(dict(type='number', minimum=.015, maximum=1), minItems=1, maxItems=32)
     edit = _object(dict(id=string, op=dict(type='string', enum=['edit','add','delete']),
                         owner=string, xy=_array(number, minItems=4, maxItems=64), w=widths, p=pressures,
                         rgb=_array(dict(type='integer', minimum=0, maximum=255), minItems=3, maxItems=3),
-                        opacity=dict(type='number', minimum=0, maximum=1), pen=dict(type='string', enum=['ink','side','dry','lift']),
+                        opacity=dict(type='number', minimum=0, maximum=1), pen=dict(type='string', enum=sorted(frozenset.union(*PAPERS.values())),
+                                 description='Use canvas.pens from index, or ink/side/dry/lift on plain paper.'),
+                        charge=dict(type=['number','null'], minimum=0, maximum=1,
+                                    description='Initial load on xuan or oil. Null continues xuan reserves or uses the oil brush default.'),
+                        angle=_array(dict(type='number', minimum=-1000, maximum=1000), maxItems=32,
+                                     description='Nib angles in radians on material paper.'),
                         before=string, after=string, top=dict(type='boolean')), ['id'])
     patch = dict(current=string, edits=_array(edit, minItems=1))
     view = dict(box=_array(number, minItems=4, maxItems=4), text=dict(type='boolean'))
@@ -111,14 +115,16 @@ def _apply(drawing, edits):
                     order.remove(key)
                     continue
                 src = rows[key]
-                data = dict(**src.mark.data(), rgb=src.rgb, opacity=src.opacity)
+                data = dict(**src.mark.data(), **src.load())
             else:
                 raise ValueError('unknown operation')
             if not fields or fields.keys() - _FIELDS:
                 raise ValueError('empty edit or unsupported field')
             data.update(fields)
             rgb, opacity = data.pop('rgb'), data.pop('opacity', 1)
-            rows[key] = Stroke(drawing.canvas.mark(**data), rgb, opacity)
+            charge, angle = data.pop('charge', None), data.pop('angle', ())
+            rows[key] = Stroke(drawing.canvas.mark(**data), rgb, opacity, charge, angle)
+            _validate_paint(rows[key], drawing.canvas)
         except (ValueError, TypeError) as exc:
             raise ValueError(f'edits[{i}] ({key}): {exc}') from exc
     return [rows[k] for k in order]
@@ -248,7 +254,7 @@ def _dispatch(load, request, output, allow_accept):
         selected = {name(k) for k in groups}
         if selected - {v.mark.owner for v in s.current.strokes}:
             raise ValueError('unknown group')
-        return dict(**result, strokes=[dict(position=i, **v.mark.data(), rgb=list(v.rgb), opacity=v.opacity)
+        return dict(**result, strokes=[dict(position=i, **v.mark.data(), **v.load())
                     for i,v in enumerate(s.current.strokes) if v.mark.owner in selected])
     if op == 'view':
         return dict(**result, view=_view(s.current, request.get('box'), text, output))
@@ -258,7 +264,7 @@ def _dispatch(load, request, output, allow_accept):
     _verify_current(s.current)
     trial = s.preview(items)
     proof = sha256(store.encode([PROTOCOL, s.token, s.canvas.info(), request['edits'],
-                                 [asdict(v) for v in trial.strokes]]))
+                                 [v.score() for v in trial.strokes]]))
     proof.update(s.current.rgb)
     proof.update(trial.rgb)
     if op == 'accept':

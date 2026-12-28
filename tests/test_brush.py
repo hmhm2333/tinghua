@@ -35,7 +35,7 @@ class BrushTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             Stroke(None, (1, 2, 3))
         with self.assertRaises(ValueError):
-            line("hb")
+            render([line("hb")])
 
     def test_limits_and_blank_paper(self):
         blank = render([])

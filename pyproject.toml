@@ -4,7 +4,7 @@ build-backend = "uv_build"
 
 [project]
 name = "tinghua-engine"
-version = "0.2.0a3"
+version = "0.3.0a5"
 description = "A local, GPU-accelerated painting engine with editable strokes for humans and AI agents."
 readme = "README.md"
 license = "MIT"
@@ -12,6 +12,9 @@ license-files = ["LICENSE", "NOTICE.md"]
 authors = [{name = "hmhm2333"}]
 requires-python = ">=3.12"
 dependencies = ["numpy>=2,<3"]
+
+[project.optional-dependencies]
+atelier = ["scipy", "opencv-python-headless"]
 
 [project.urls]
 Repository = "https://github.com/hmhm2333/tinghua"
@@ -31,6 +34,9 @@ source-include = [
     ".gitattributes",
     ".gitignore",
     "tests/*.py",
-    "examples/agent_handoff.py",
+    "examples/*.py",
+    "examples/*.md",
+    "ACTION_WORK.md",
+    "ATELIER.md",
     ".github/workflows/ci.yml",
 ]

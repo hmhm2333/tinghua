@@ -6,7 +6,10 @@ import re
 from dataclasses import InitVar, dataclass, asdict, field
 from collections.abc import Sequence
 
-PENS = frozenset("ink dry side hb nib coal lift".split())
+COMMON = frozenset(("ink", "side", "dry", "lift"))
+PAPERS = {"plain": COMMON, "graphite": COMMON | {"hb", "coal", "rub"},
+          "xuan": COMMON | {"wash", "split"}, "oil": COMMON | {"blade", "hog"}}
+PENS = frozenset.union(*PAPERS.values()) | {"nib"}  # legacy read-only geometry
 WIDTH, HEIGHT = 480, 360
 
 
@@ -16,8 +19,17 @@ class Canvas:
     width: int = WIDTH
     height: int = HEIGHT
     pixels: tuple[int, int] | None = None
+    paper: str = "plain"
+    ground: tuple[int, int, int] | None = None
 
     def __post_init__(self):
+        if type(self.paper) is not str or self.paper not in PAPERS:
+            raise ValueError("unknown paper")
+        if self.ground is not None:
+            if (self.paper != "oil" or type(self.ground) not in (tuple, list) or len(self.ground) != 3
+                    or any(type(n) is not int or not 0 <= n <= 255 for n in self.ground)):
+                raise ValueError("ground requires oil paper and three RGB bytes")
+            object.__setattr__(self, "ground", tuple(self.ground))
         if any(type(n) is not int or not 1 <= n <= 1_000_000 for n in (self.width, self.height)):
             raise ValueError('design dimensions must be integers in 1..1000000')
         size = (2*self.width, 2*self.height) if self.pixels is None else self.pixels
@@ -35,8 +47,13 @@ class Canvas:
 
     def info(self):
         ox, oy, scale = self.transform
-        return dict(design=[self.width, self.height], pixels=list(self.pixels),
+        info = dict(design=[self.width, self.height], pixels=list(self.pixels),
                     offset=[ox, oy], scale=scale)
+        if self.paper != "plain":
+            info.update(paper=self.paper, pens=sorted(PAPERS[self.paper]), max_half_width=144)
+        if self.ground is not None:
+            info["ground"] = list(self.ground)
+        return info
 
     def mark(self, *args, **kwargs):
         return Mark(*args, **kwargs, canvas=self)
@@ -96,7 +113,7 @@ class Mark:
         if any(math.hypot(a[i]-a[i-2], a[i+1]-a[i-1]) < .5 for i in range(2, len(a), 2)):
             raise ValueError("successive points must be at least .5 apart")
         object.__setattr__(self, "xy", a)
-        object.__setattr__(self, "w", curve(self.w, .1, 14, "half-width"))
+        object.__setattr__(self, "w", curve(self.w, .1, 14 if canvas.paper == "plain" else 144, "half-width"))
         object.__setattr__(self, "p", curve(self.p, .015, 1, "pressure"))
 
     def data(self):

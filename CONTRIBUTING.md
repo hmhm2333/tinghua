@@ -36,6 +36,6 @@ Use a shell without a source-tree `PYTHONPATH`. Inspect the PNG in the printed d
 
 ## Rendering and automation
 
-Keep drawing usable without a GPU. For acceleration changes, record which device actually ran, test selection with and without a supported GPU, and compare saved pixels, local replay and editable reopening separately. Include a short stroke example for brush changes. Preserve the original on replay mismatch. Never weaken an existing check to accept different pixels.
+Keep ordinary sheets and saved-image review usable without a GPU. For studio changes, include a Windows NVIDIA contact test. Never substitute a different material when the requested path is unavailable. For acceleration changes, record which device actually ran, test selection with and without a supported GPU, and compare saved pixels, local replay and editable reopening separately. Include a short stroke example for brush changes. Preserve the original on replay mismatch. Never weaken an existing check to accept different pixels.
 
 Routine CI targets Windows. Manual runs also exercise Linux and macOS and exchange only generated demo works and PNGs. A workflow definition alone gives no platform or GPU guarantee. Keep external painters opt-in and pass guest edits as data. Do not run guest code or discover accounts automatically.

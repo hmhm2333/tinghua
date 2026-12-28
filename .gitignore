@@ -2,6 +2,7 @@
 *.th
 *.th-*
 *.png
+!/examples/techniques/preview/*.png
 *.proposal
 /output/
 /reopened/

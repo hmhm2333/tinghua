@@ -8,9 +8,11 @@ The [MIT License](LICENSE) covers the Tinghua code, tests, examples, documentati
 
 The blue jug is drawn from the ordered strokes in `demo.py`. The red seal on the desk was drawn with Tinghua. The six desk icons were drawn for Tinghua as inline SVG paths. The market image shows two stages of an agent handoff. The second artist edited the original strokes and added the cat and sunlight. Only the flattened comparison is included. AI tools assisted with the software, documentation, tests and artwork.
 
+The distribution keeps the small offline demo and general brush tools. No museum scans, reference photographs, third-party brush packs, model weights or fonts are included.
+
 ## Dependencies
 
-The Python runtime, NumPy, and the optional system OpenCL runtime and driver are separate components with their own terms. They are not bundled with Tinghua. Building uses uv_build. The optional cross-platform comparison in CI uses Pillow.
+The Python runtime, NumPy, optional SciPy and opencv-python-headless, and the system OpenCL runtime and driver are separate components with their own terms. They are not bundled with Tinghua. Building uses uv_build. The optional cross-platform comparison in CI uses Pillow.
 
 ## 分享画作
 

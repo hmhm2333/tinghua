@@ -20,11 +20,14 @@ def _canvas(reader, key):
     if fmt < store.CPU:
         return DEFAULT
     try:
-        if fmt == store.SIZED:
+        if fmt in (store.SIZED, store.MATERIAL, store.WORK):
             design = paper['design']
             if not isinstance(design, list) or len(design) != 2 or paper['canvas'] is None:
                 raise ValueError('invalid paper dimensions')
-            return Canvas(*design, pixels=paper['canvas'])
+            kind = paper['paper'] if fmt in (store.MATERIAL, store.WORK) else 'plain'
+            if fmt == store.MATERIAL and kind == 'plain':
+                raise ValueError('expected material paper')
+            return Canvas(*design, pixels=paper['canvas'], paper=kind, ground=paper.get('ground'))
         if paper['canvas'] != list(DEFAULT.pixels) or 'design' in paper:
             raise ValueError('invalid legacy CPU paper')
         return DEFAULT
@@ -42,7 +45,7 @@ def _tiles(canvas):
 
 @contextmanager
 def _open(path):
-    with closing(store.connect(path, readonly=True, formats=range(store.FORMAT, store.SIZED+1))) as db:
+    with closing(store.connect(path, readonly=True, formats=range(store.FORMAT, store.WORK+1))) as db:
         db.execute('BEGIN')
         head = store.current(db)
         store.verify_history(db, head)
@@ -60,6 +63,12 @@ def _manifest(reader, identity, snapshot, parent, key, *, canvas):
             or 'parent' not in data or type(data['parent']) is not type(parent)
             or data['parent'] != parent):
         raise ValueError('version identity mismatch')
+    if reader.db.execute('PRAGMA user_version').fetchone()[0] == store.WORK:
+        from .work_codec import unpack
+        state = unpack(reader, data)
+        if len(data['tiles']) != ((canvas.pixels[0]+95)//96)*((canvas.pixels[1]+79)//80):
+            raise ValueError("invalid work tiles")
+        data = dict(data, strokes=[], actions=state["actions"])
     strokes = data.get('strokes')
     if not isinstance(strokes, list):
         raise ValueError('invalid stroke list')
@@ -79,6 +88,10 @@ def _manifest(reader, identity, snapshot, parent, key, *, canvas):
 def _version(reader, identity, snapshot, parent, key, *, canvas, marks=None):
     data = _manifest(reader, identity, snapshot, parent, key, canvas=canvas)
     strokes = data['strokes']
+    if 'actions' in data and reader.db.execute('PRAGMA user_version').fetchone()[0] == store.WORK:
+        if marks is not None:
+            raise ValueError("use the work inspector for action-based works")
+        return sum(a['kind']=='paint' for a in data['actions']), data['tiles']
     if marks is not None and ('playback' in data or 'surface' in data):
         raise ValueError('only a static flat drawing supports geometric picks')
     for ref in strokes:
@@ -156,6 +169,11 @@ def picture(path, snapshot: int | None = None) -> tuple[int, bytes]:
     """Return selected snapshot and RGB. Use raster for dimensions too."""
     n, _, rgb = raster(path, snapshot)
     return n, rgb
+
+
+def is_work(path):
+    with closing(store.connect(path, readonly=True, formats=range(store.FORMAT, store.WORK+1))) as db:
+        return db.execute('PRAGMA user_version').fetchone()[0] == store.WORK
 
 
 def raster(path, snapshot=None):

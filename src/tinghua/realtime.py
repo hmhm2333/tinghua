@@ -9,10 +9,11 @@ from .demo import flower
 from .model import Conflict
 from .preview import _png
 from .sheet import Drawing, Sheet, _connect
+from . import saved
 
 
 def record(s):
-    return dict(**s.mark.data(), rgb=list(s.rgb), opacity=s.opacity)
+    return dict(**s.mark.data(), **s.load())
 
 
 class Live:
@@ -25,16 +26,28 @@ class Live:
         if type(batch) is not int or batch < 1:
             raise ValueError('batch must be a positive integer')
         self.batch = batch
-        self.sheet = Sheet.open(path)
+        self.action_work = saved.is_work(path)
+        self._open(path)
         self.path = self.sheet._path
         self._reset()
+
+    def _open(self,path):
+        if self.action_work:
+            from .live_work import DeskWork
+            self.sheet = DeskWork(path)
+        else:
+            self.sheet = Sheet.open(path)
 
     def _reset(self):
         self.visible = self.sheet.current
         self.prompt = self.note = ''
         self.edits = []
         self.done = 0
-        with _connect(self.path) as db:
+        if self.action_work:
+            from .work import _connect as connect
+        else:
+            connect = _connect
+        with connect(self.path) as db:
             self.redo = db.execute('SELECT 1 FROM history WHERE pos=?',
                                    (self.sheet._head.pos+1,)).fetchone() is not None
         self._issue('idle')
@@ -52,25 +65,50 @@ class Live:
 
     def state(self):
         c = self.visible.canvas
+        conflicts = self.visible.conflicts if self.action_work else ()
+        note = ' · '.join(conflicts) if conflicts else self.note
+        count=len(self.visible.strokes)
+        if self.action_work:
+            count+=sum(a["kind"]=="contact" for a in self.visible.actions)
         return dict(frame=self.frame, current=self.sheet.token, phase=self.phase,
                     changed=self.visible != self.sheet.current,
-                    count=len(self.visible.strokes), done=self.done,
-                    total=len(self.edits), canvas=c.info(), prompt=self.prompt, note=self.note,
+                    count=count, done=self.done,
+                    total=len(self.edits), canvas=self.sheet.work.canvas_info() if self.action_work else c.info(), prompt=self.prompt, note=note,
                     undo=self.sheet._head.pos > 0, redo=self.redo,
-                    demo=not self.visible.strokes and (c.width,c.height)==(480,360))
+                    demo=not self.visible.strokes and (c.width,c.height)==(480,360)
+                         and (not self.action_work or not self.visible.actions))
 
     def request(self):
         """An isolated snapshot for a painter. No paths, history or write authority."""
         if self.phase != 'waiting':
             raise Conflict('no pending instruction')
-        return dict(text=self.prompt, current=self.sheet.token, canvas=self.visible.canvas.info(),
+        extra = {}
+        if self.action_work:
+            w=self.sheet.work
+            if w.recipe > 5:
+                extra["material"] = w.info
+            extra.update(protocol="tinghua/2",actions=self.visible.actions,guards=w.state['guards'],
+                       tick=w.state['tick'],intent=w.state['intent'],conflicts=self.visible.conflicts)
+        return dict(**extra,text=self.prompt, current=self.sheet.token, canvas=self.sheet.work.canvas_info() if self.action_work else self.visible.canvas.info(),
                     strokes=[record(s) for s in self.visible.strokes],
                     png=b64encode(_png(self.visible.rgb, self.visible.canvas.pixels)).decode('ascii'))
 
     def _plan(self, edits, note=''):
         # Validate all rows and anchors before exposing even the first prefix.
         edits = deepcopy(edits)
-        _apply(self.visible, edits)
+        if self.action_work:
+            final = self.sheet.simulate(self.visible,edits)
+            # Moving an anchor and rebasing its wet region is one visible operation.
+            # A partial translation may run off the page before the second patch.
+            self.linked = {}
+            last = {e['id']:i+1 for i,e in enumerate(edits)}
+            for a in self.visible.actions + final.actions:
+                if a.get('follow') in last and a['id'] in last:
+                    edge=max(last[a['id']],last[a['follow']])
+                    for key in (a['id'],a['follow']):
+                        self.linked[key]=max(self.linked.get(key,0),edge)
+        else:
+            _apply(self.visible, edits)
         if not isinstance(note, str):
             raise ValueError('expected a text note')
         self.edits, self.done, self.note = edits, 0, note
@@ -80,10 +118,17 @@ class Live:
     def _advance(self):
         stop = min(len(self.edits), self.done + self.batch)
         old = self.visible
-        items = tuple(_apply(old, self.edits[self.done:stop]))
-        image = _repaint(old.strokes, old.rgb, items, old.canvas)
         previous = (self.frame, old, self.done)
-        self.visible = Drawing(items, image, old.canvas)
+        if self.action_work:
+            i=self.done
+            while i<stop:
+                stop=max(stop,self.linked.get(self.edits[i]['id'],0))
+                i+=1
+            self.visible = self.sheet.simulate(old,self.edits[self.done:stop])
+        else:
+            items = tuple(_apply(old, self.edits[self.done:stop]))
+            image = _repaint(old.strokes, old.rgb, items, old.canvas)
+            self.visible = Drawing(items, image, old.canvas)
         self.done = stop
         self._issue('ready' if stop == len(self.edits) else 'playing', previous)
 
@@ -143,10 +188,13 @@ class Live:
             self._require(frame,'paused','ready')
             if self.visible == self.sheet.current:
                 raise Conflict('no visible edits to keep')
-            draft = self.sheet.preview(self.visible.strokes)
-            if draft != self.visible:
-                raise Conflict('display differs from final replay')
-            self.sheet.accept(draft)
+            if self.action_work:
+                self.sheet.keep(self.visible)
+            else:
+                draft = self.sheet.preview(self.visible.strokes)
+                if draft != self.visible:
+                    raise Conflict('display differs from final replay')
+                self.sheet.accept(draft)
             self._reset()
         elif op == 'discard':
             if self.phase == 'idle':
@@ -159,7 +207,7 @@ class Live:
             self._reset()
         elif op == 'reload':
             self._require(frame,self.phase)
-            self.sheet = Sheet.open(self.path)
+            self._open(self.path)
             self._reset()
         else:
             raise ValueError('unknown live operation')

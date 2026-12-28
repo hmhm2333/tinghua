@@ -1,10 +1,12 @@
 # Tinghua · 听画
 
-[简体中文](README.zh-CN.md) · [Agent guide (中文)](AGENT_GUIDE.md) · [File format and protocol](FORMAT.md)
+**v0.3.0-alpha.5** · [Start painting](src/tinghua/guides/START.md) · [Try materials](src/tinghua/guides/SAMPLES.md) · [Action works](ACTION_WORK.md)
+
+[简体中文](README.zh-CN.md) · [Agent guide (中文)](AGENT_GUIDE.md) · [Brushes and techniques](examples/README.md) · [File format and protocol](FORMAT.md)
 
 **Tinghua is a GPU-accelerated painting engine for people and AI agents.** Start with a blank page, preview each change, and choose what to keep. A local `.th` file preserves the path, width, pressure, color and order of every stroke.
 
-Use the CLI, Python or the browser desk. Tinghua prefers OpenCL on Windows, runs on CPU too, and lets you choose your own agent.
+Share one work across the CLI, Python and the local browser desk. Ordinary sheets prefer OpenCL on Windows and can run on CPU. The optional material studio requires Windows, NVIDIA OpenCL and additional dependencies. Bring your own agent.
 
 ![Two versions of a seaside flower market. The red awning turns blue and an orange cat appears beside the bicycle.](assets/market-handoff.jpg)
 
@@ -18,11 +20,11 @@ The built-in demo paints **flowers in a blue jug**. The market above is a separa
 
 Use Python 3.12 and PowerShell 7.4+ on Windows. Choose one route below and stay in the same window. Stop if a command fails.
 
-**Download the wheel.** Get `tinghua_engine-0.2.0a3-py3-none-any.whl` from [GitHub Releases](https://github.com/hmhm2333/tinghua/releases) and open an empty working folder containing that file. This route uses uv and requires cached NumPy 2.x or network access. For offline docs, examples and the agent guide, also download and unpack the matching source archive.
+**Download the wheel.** Get `tinghua_engine-0.3.0a5-py3-none-any.whl` from [GitHub Releases](https://github.com/hmhm2333/tinghua/releases) and open an empty working folder containing that file. This route uses uv and requires cached NumPy 2.x or network access. For offline docs, examples and the agent guide, also download and unpack the matching source archive.
 
 ```powershell
 python -m venv --without-pip .venv
-uv pip install --python .venv/Scripts/python.exe .\tinghua_engine-0.2.0a3-py3-none-any.whl
+uv pip install --python .venv/Scripts/python.exe .\tinghua_engine-0.3.0a5-py3-none-any.whl
 ```
 
 **Install from source.** If you already have a source checkout, run the following next to `pyproject.toml`. Pip may need network access for build dependencies and NumPy.
@@ -40,7 +42,24 @@ tinghua --help
 tinghua device
 ```
 
-**Rendering device**　`tinghua device` reports the selection and reason. The default `auto` prefers an OpenCL GPU with a compiler and `cl_khr_fp64` on 64-bit Windows. It uses NumPy when support is absent. The CPU prepares paths. The GPU computes coverage, texture and blending. Driver startup can dominate a small one-off drawing. Use `$env:TINGHUA_DEVICE = "cpu"` for CPU, `"gpu"` to require a GPU, or `"auto"` to restore selection. Build and runtime errors are reported. Keep the original and compare as described below if replay differs.
+**Rendering ordinary sheets**　`tinghua device` reports the selection and reason. The default `auto` prefers an OpenCL GPU with a compiler and `cl_khr_fp64` on 64-bit Windows. It uses NumPy when support is absent. The CPU prepares paths. The GPU computes coverage, texture and blending. Driver startup can dominate a small one-off drawing. Use `$env:TINGHUA_DEVICE = "cpu"` for CPU, `"gpu"` to require a GPU, or `"auto"` to restore selection. Build and runtime errors are reported. Keep the original and compare as described below if replay differs.
+
+### Optional material studio
+
+For ordinary sheets, skip to step 2. To try studio materials, add the `atelier` extra (SciPy and OpenCV) to the same environment. Run the commands below from the wheel folder. For a source installation, use `python -m pip install ".[atelier]"` instead of the first command.
+
+```powershell
+uv pip install --python .venv/Scripts/python.exe ".\tinghua_engine-0.3.0a5-py3-none-any.whl[atelier]"
+tinghua guide start
+tinghua sample wet-oil contact.png
+tinghua swatch monet light.png
+tinghua new-work paper.th --atelier ink --design 360 240
+tinghua review paper.th blank.png
+```
+
+`sample` tries a material. `swatch` tries a way of painting. `tinghua studies` lists 14 material choices and seven optional studies. Borrow one brush, change the pressure or ignore the presets. Contact runs on the GPU. Some material response and color calculations run on CPU. Without a supported GPU, use `review` to inspect saved pixels. Studio replay needs its original material backend. Thirteen materials support custom design dimensions at 2× sampling. Transfer uses two registered 480 × 360 faces.
+
+**Continuing a drawing.** Use `agent` below for `new` and `demo` sheets. For `new-work` and `Painting.save` use `work`. Try `tinghua work --schema` and `'{"op":"index"}' | tinghua work paper.th`. After step 2, `tinghua new-work study.th --from-sheet still.th` copies the current sheet into a new action work. Keep the original for its history. Version 0.2 cannot read the new formats. See the [previous release](https://github.com/hmhm2333/tinghua/releases/tag/v0.2.0-alpha.3) for older installations.
 
 ### 2. Start a blank page and export the demo
 
@@ -135,7 +154,7 @@ tinghua desk sketch.th --batch 3
 
 On default blank paper, enter `画一瓶花` (paint a vase of flowers). Once the red flower appears, try `把红花改成紫色` (turn it violet). Use `把紫花改成红色` to switch back. These are the offline demo phrases. Click the paper to insert coordinates. Pause, resume or keep just what you see with **保留所见**. Closing the tab leaves drafts unsaved.
 
-Keep the draft before handing the same file to another editor. After they save, choose **更多 → 重新载入** to reload. A stale save fails. **放弃并重载** discards the local draft. Use one active viewer and one writer at a time.
+Save the draft before handing the same file to another editor. After they save, choose **更多 → 重新载入** to reload. A stale save fails. **放弃并重载** discards the local draft. Use one active viewer and one writer at a time.
 
 The desk uses a local loopback address. Use `--no-browser` to print the address and Ctrl+C to stop the process. Each browser request advances one batch. The default is one edit per step. A larger batch gives you fewer places to stop.
 
@@ -189,7 +208,7 @@ Use `tinghua.agent.handle` for one request or `session` for sequential calls on 
 
 Windows is the initial test platform. Linux and macOS remain unverified. Use trusted local files. Close a drawing before copying or syncing it. A `.th` can retain old branches and hidden strokes.
 
-The editor handles flat formats 7 and 8. Formats 2–6 allow inspection, with image export only where saved pixels exist. Legacy GPU brushes, animation, material simulation and full authoring history are outside this editor.
+The current source supports ordinary sheets, material sheets and editable action works. See [format details](FORMAT.md).
 
 ## License and contributions
 

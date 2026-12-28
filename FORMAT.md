@@ -1,5 +1,7 @@
 # Portable work and score
 
+Format 10 is an opt-in [action work](ACTION_WORK.md). Its immutable paper block identifies the recipe. Its manifest stores the document, paper, snapshot, parent, pages of at most 256 action keys, settings and RGB tiles. The settings hold the selected tick, intent text and protection baselines. Readers can export stored pixels without a renderer. Continuing recomputes ordered actions and requires identical RGB. The material field itself is not serialized. Earlier recipes retain their readers and writers. The following sheet contract applies to the earlier formats.
+
 ## Editing data
 
 The JSON score is an array in paint order. Each item contains a mark, three sRGB bytes and optional opacity in [0, 1]. No expressions or scripts are executed. An empty list means blank paper.
@@ -14,7 +16,7 @@ The JSON score is an array in paint order. Each item contains a mark, three sRGB
 ]
 ~~~
 
-Use unique stroke IDs. IDs and owner names have 1–64 letters, digits, underscores, dots or hyphens, excluding a single or double dot. Design coordinates run from the upper left to the inclusive design width and height, x right and y down. The default extent is 480 × 360. A path contains 2–32 coordinate pairs with consecutive points at least 0.5 units apart. Half-width w ranges from 0.1 to 14, pressure p from 0.015 to 1. Each is a scalar or a sequence of 1–32 values spanning the path. Brushes are ink, side, dry and lift. Lift moves the paper toward white. There is no fixed stroke count or edit count. Supply finite iterables in Python. The CLI reads at most 8 MiB per score or request. Split larger changes across confirmed batches or use Python. Memory and the 64 MiB uncompressed block limit still apply, including to each version manifest. Editors older than 0.1.0a3 may reject works with more than 2,048 strokes.
+Use unique stroke IDs. IDs and owner names have 1–64 letters, digits, underscores, dots or hyphens, excluding a single or double dot. Design coordinates run from the upper left to the inclusive design width and height, x right and y down. The default extent is 480 × 360. A path contains 2–32 coordinate pairs with consecutive points at least 0.5 units apart. Half-width w ranges from 0.1 to 14 on plain paper or 0.1 to 144 on material paper, pressure p from 0.015 to 1. Each is a scalar or a sequence of 1–32 values spanning the path. Plain brushes are ink, side, dry and lift. Lift reveals the ground. There is no fixed stroke count or edit count. Supply finite iterables in Python. The CLI reads at most 8 MiB per score or request. Split larger changes across confirmed batches or use Python. Memory and the 64 MiB uncompressed block limit still apply, including to each version manifest. Editors older than 0.1.0a3 may reject works with more than 2,048 strokes.
 
 A preview replaces the proposed order in memory. Propose the entire desired drawing. To change one stroke, replace its entry in place. A later preview invalidates the earlier one. A stale caller must reload and reconsider the edit. A confirmation is an integrity check on an observed proposal, not authorization or a digital signature.
 
@@ -23,6 +25,29 @@ A preview replaces the proposed order in memory. Propose the entire desired draw
 Use `Canvas(width, height, pixels=(W, H))` and its `mark` factory for custom designs. Design sides are positive integers up to 1,000,000. A raster is bounded to 32,768 per edge and 33,554,432 total pixels before allocation. Large textured work needs additional memory. With no raster specified each side defaults to twice the design side.
 
 Scale = min(W / width, H / height). The pixel location of (x, y) is (offsetX + scale × x, offsetY + scale × y), with offsets centering the paper. Stroke radii scale uniformly. Unused margins are white. Paper grain is evaluated on the output pixel grid, so different resolutions can reveal different texture. Stored RGB is authoritative for exact display. `saved.raster(path, snapshot)` returns the snapshot, canvas and RGB in one read transaction.
+
+## Material papers
+
+Select a substrate when creating a work, e.g. `tinghua new charcoal.th --paper graphite` or `Canvas(480, 360, paper="oil", ground=(16, 45, 50))`. Only oil accepts a custom RGB ground. The default remains plain. The index reports material paper, compatible pens, max_half_width and any chosen ground. Each substrate accepts ink, side, dry and lift.
+
+| Paper | Additional pens | State replayed in paint order |
+| --- | --- | --- |
+| graphite | hb, coal, rub | Powder mass and tint. Rub redistributes existing powder. Lift extracts it. |
+| xuan | wash, split | Shared water and pigment reserves, local drying measured in active strokes, wet edges and optical density. |
+| oil | blade, hog | Film height, carried pigment, pressure and a fixed light from the upper left. |
+
+Two optional fields accompany rgb and opacity, outside mark. Use the same fields in flat agent edits. Omitted fields on an edit keep their previous values.
+
+- `angle` is a list of up to 32 radians in [−1000,1000], measured clockwise from the horizontal. Values interpolate along the stroke without automatic wrapping. Empty means −0.64. Round tools retain orientation without changing their footprint.
+- `charge` is a number in [0,1] for paint tools on xuan and oil. Null resets to implicit behavior. On xuan, the first brush starts full. An explicit value resets the shared reserve, including after a change of owner or color. On oil each stroke starts at its brush default unless given a charge. Zero can scrape and transport previous paint. Opacity zero skips the stroke entirely.
+
+For example, a new oil score can contain this stroke.
+
+```json
+[{"mark":{"id":"rim","owner":"cup","xy":[70,50,150,60],"w":12,"p":[0.35,0.92],"pen":"blade"},"rgb":[245,184,42],"charge":0.8,"angle":[0.7,1.4]}]
+```
+
+The material path computes contact on OpenCL when selected, or NumPy on CPU. NumPy handles deposition, transport and lighting. Material edits replay the full score. Select a smaller raster for fast studies. The final RGB tiles remain available to the current read-only export command without a renderer. The editor checks the recipe and rerendered pixels on open. Neither saved RGB nor another project's scripts supply missing material state.
 
 ## Agent protocol v1
 
@@ -73,7 +98,7 @@ The optional desk launches a trusted Python file per instruction. Standard input
 
 ## Persisted document
 
-A .th file is SQLite with application ID 0x54485732. Both rendering backends share the same file and replay checks. Device choice is local. The editor retains version 7 for the original 480 × 360 design at 960 × 720. Other canvases use version 8. Their paper block adds design [width,height] to canvas [W,H], kind and brush revision. These dimensions stay fixed throughout a work. Save a closed database as one file. Use a local filesystem supporting SQLite locking, same-directory publication and, on POSIX systems, hard links. Do not sync a live database.
+A .th file is SQLite with application ID 0x54485732. Both rendering backends share the same file and replay checks. Device choice is local. The editor retains version 7 for the original 480 × 360 design at 960 × 720. Other plain canvases use version 8. Material works use version 9 with kind material, recipe 1, paper name and optional oil ground. Readers through 0.2.0a3 cannot open version 9. Their paper block adds design [width,height] to canvas [W,H], kind and brush revision. These dimensions stay fixed throughout a work. Save a closed database as one file. Use a local filesystem supporting SQLite locking, same-directory publication and, on POSIX systems, hard links. Do not sync a live database.
 
 - document identifies one work and paper. head selects a position in history. Each accepted state, including undo and redo, advances a revision counter. A snapshot number identifies artwork independently of that counter.
 - revisions records a parent and a manifest per snapshot. Undo and redo move the head. A new edit after undo replaces the forward path and retains old snapshots. A new copy contains only the confirmed local rendering and its source as the new root.
@@ -83,3 +108,9 @@ A .th file is SQLite with application ID 0x54485732. Both rendering backends sha
 ## Older snapshots
 
 The read-only commands use SQLite and zlib without loading NumPy. Use history to identify the selected snapshot and inspect availability. A digest-only legacy version cannot produce an image. Pick approximates the envelope of the specified polyline and width curve. It does not infer final visibility, exact brush pressure, stroke texture, object membership or animation pose. Timed and surface snapshots are rejected for picking. An unrecognized format fails closed. No implicit legacy conversion is performed.
+
+## Explicit material contacts
+
+An action work stores the ordered actions, design and recipe together. Recipes 6–19 keep the previous material replay numbers. Recipe 7 uses landscape coordinates rotated left for display. Recipe 20 uses upright graphite. All other material strokes are in the displayed design orientation. Each material design unit spans two pixels. Both registered transfer faces have their own local coordinates. Contact records carry an independent seed, so changing a label need not change the sampled path. A transfer action uses `share`. See [the material guide](ATELIER.md) for the authoring API.
+
+Use `tinghua work` for format 10 and `tinghua agent` for sheets (7–9). For format 10, see [actions, preview and host approval](ACTION_WORK.md). The CLI accepts explicit JSON action arrays. It never infers material parameters from a source label.

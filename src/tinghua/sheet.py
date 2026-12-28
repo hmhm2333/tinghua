@@ -13,6 +13,10 @@ from .preview import _png
 
 def _paper(canvas):
     data = dict(canvas=list(canvas.pixels), brush=BRUSH_VERSION, kind='cpu-rgb')
+    if canvas.paper != 'plain':
+        data.update(kind='material', paper=canvas.paper, recipe=1)
+    if canvas.ground is not None:
+        data['ground'] = list(canvas.ground)
     if canvas != DEFAULT:
         data['design'] = [canvas.width, canvas.height]
     return data
@@ -38,10 +42,12 @@ def _record(drawing, uid, snapshot, parent):
     pack = store.Pack()
     canvas = drawing.canvas
     pack.format = store.CPU if canvas == DEFAULT else store.SIZED
+    if canvas.paper != 'plain':
+        pack.format = store.MATERIAL
     paper = pack.json('paper', _paper(canvas))
     refs = []
     for s in drawing.strokes:
-        load = pack.json('load', dict(rgb=s.rgb, opacity=s.opacity))
+        load = pack.json('load', s.load())
         refs.append(pack.json('stroke', dict(s.mark.data(), load=load)))
     tiles = []
     step = canvas.pixels[0] * 3
@@ -75,7 +81,9 @@ def _read(db, identity, snapshot):
         if not isinstance(raw, dict) or 'load' not in raw or 'texture' in raw:
             raise ValueError('invalid CPU stroke')
         load = reader.json('load', raw.pop('load'))
-        if not isinstance(load, dict) or set(load) != {'rgb', 'opacity'}:
+        if (not isinstance(load, dict) or not {'rgb', 'opacity'} <= load.keys()
+                or load.keys() - {'rgb', 'opacity', 'charge', 'angle'}
+                or (canvas.paper == 'plain' and len(load) != 2)):
             raise ValueError('invalid CPU paint')
         try:
             strokes.append(Stroke(canvas.mark(**raw), **load))
@@ -92,7 +100,7 @@ def _verify(drawing):
 
 
 def _connect(path, readonly=True):
-    return closing(store.connect(path, readonly=readonly, formats=(store.CPU, store.SIZED)))
+    return closing(store.connect(path, readonly=readonly, formats=(store.CPU, store.SIZED, store.MATERIAL)))
 
 
 @dataclass(frozen=True, slots=True)
@@ -107,8 +115,10 @@ class Comparison:
         h = sha256(self.saved.rgb)
         h.update(self.local.rgb)
         h.update(store.encode(self.local.canvas.info()))
+        old_format = self.local.canvas.paper == 'plain'
         for s in self.local.strokes:
-            h.update(store.encode([s.mark.data(), s.rgb, s.opacity]))
+            data = [s.mark.data(), s.rgb, s.opacity] if old_format else s.score()
+            h.update(store.encode(data))
         return h.hexdigest()
 
 
@@ -120,7 +130,7 @@ def compare(path, snapshot=None, *, pixels=None):
         store.verify_history(db, head)
         n = saved._selected(db, head.snapshot, snapshot)[0]
         old = _read(db, _identity(db), n)
-    canvas = old.canvas if pixels is None else Canvas(old.canvas.width, old.canvas.height, pixels)
+    canvas = old.canvas if pixels is None else Canvas(old.canvas.width, old.canvas.height, pixels, old.canvas.paper, old.canvas.ground)
     return Comparison(n, old, Drawing(old.strokes, render(old.strokes, canvas), canvas))
 
 

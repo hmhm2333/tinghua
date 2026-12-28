@@ -222,7 +222,7 @@ function display(s, image) {
   }
   $('connection').classList.toggle('online',s.agent);
   if (previous?.agent !== s.agent) $('connection').textContent = s.agent ? '外部画者' : '离线示范';
-  text.placeholder = s.agent ? '写下想画的内容，或告诉画者要改哪里…' : (s.demo ? '试着输入「画一瓶花」' : '示范指令「把红花改成紫色」或「把紫花改成红色」');
+  text.placeholder = s.agent ? '写下想画的内容，或告诉画者要改哪里…' : s.canvas.source_design ? '连接画者后可用文字改画，或在菜单中提交操作' : (s.demo ? '试着输入「画一瓶花」' : '示范指令「把红花改成紫色」或「把紫花改成红色」');
   $('history').hidden = !s.note || s.phase === 'playing' || s.note.startsWith('离线示范 ·');
   for (const id of ['prompt','note']) {
     const value = s[id] ? (id === 'prompt' ? '你　' : '') + s[id] : '';
