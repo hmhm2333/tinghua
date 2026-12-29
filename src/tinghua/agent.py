@@ -20,7 +20,7 @@ from .sheet import Sheet, _connect, _verify
 _verify_current = lru_cache(maxsize=1)(_verify)
 
 PROTOCOL = 'tinghua/1'
-_FIELDS = {'owner','xy','w','p','pen','rgb','opacity','charge','angle'}
+_FIELDS = {'owner','xy','w','p','pen','rgb','opacity','charge','angle','until'}
 
 
 def _object(props, required=()):
@@ -46,6 +46,8 @@ def tools(*, allow_accept=False):
                                     description='Initial load on xuan or oil. Null continues xuan reserves or uses the oil brush default.'),
                         angle=_array(dict(type='number', minimum=-1000, maximum=1000), maxItems=32,
                                      description='Nib angles in radians on material paper.'),
+                        until=dict(type=['number','null'], exclusiveMinimum=0, maximum=1,
+                                   description='Stop at this path fraction on plain paper. Null restores the full stroke.'),
                         before=string, after=string, top=dict(type='boolean')), ['id'])
     patch = dict(current=string, edits=_array(edit, minItems=1))
     view = dict(box=_array(number, minItems=4, maxItems=4), text=dict(type='boolean'))
@@ -123,7 +125,8 @@ def _apply(drawing, edits):
             data.update(fields)
             rgb, opacity = data.pop('rgb'), data.pop('opacity', 1)
             charge, angle = data.pop('charge', None), data.pop('angle', ())
-            rows[key] = Stroke(drawing.canvas.mark(**data), rgb, opacity, charge, angle)
+            until = data.pop('until', None)
+            rows[key] = Stroke(drawing.canvas.mark(**data), rgb, opacity, charge, angle, until)
             _validate_paint(rows[key], drawing.canvas)
         except (ValueError, TypeError) as exc:
             raise ValueError(f'edits[{i}] ({key}): {exc}') from exc

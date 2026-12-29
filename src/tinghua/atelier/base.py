@@ -5,16 +5,15 @@ from types import SimpleNamespace
 from .pigment import Pigment, decode_rgb, encode_rgb, apply
 from . import opencl
 from ..model import Canvas, Mark, name
-import os
 import hashlib
 import math
 
-import cv2
 import numpy as np
-from scipy.interpolate import CubicHermiteSpline
 
 _TOOLS = {"hb": 1, "side": 2, "ink": 4, "lift": 5, "coal": 7, "nib": 8, "dry": 12}
 def _fibres(base):
+    import cv2
+
     rng = np.random.default_rng(1729)
 
     def unit(x):
@@ -40,6 +39,8 @@ def _travel(points):
 
 
 def _path(points, distance):
+    from scipy.interpolate import CubicHermiteSpline
+
     unit = np.diff(points, axis=0) / np.diff(distance)[:, None]
     tangents = np.gradient(points, distance, axis=0)
     bend = np.sum(unit[:-1] * unit[1:], axis=1)
@@ -124,6 +125,29 @@ class Touch:
     seed: str
     brush: str
     params: dict = field(hash=False)
+    until: float | None = None
+
+
+def cutoff(params):
+    """Read a persisted travel stop without passing it to the brush options."""
+    if not isinstance(params, dict):
+        raise ValueError('expected brush parameters')
+    if 'until' not in params:
+        return None
+    stop = params.pop('until')
+    if type(stop) is not float or not 0 < stop < 1:
+        raise ValueError('until must be a fraction between zero and one')
+    return stop
+
+
+def prefix(contact, until):
+    """Cut sampled contacts, keeping their original texture, widths and pressure."""
+    if until is None:
+        return contact
+    xy = contact[0]
+    ends = np.cumsum(np.hypot(xy[:, 2]-xy[:, 0], xy[:, 3]-xy[:, 1]))
+    n = max(1, ends.searchsorted(ends[-1] * until, side='right'))
+    return tuple(part[:n] for part in contact)
 
 
 def _paper(WIDTH, HEIGHT):
@@ -166,7 +190,7 @@ def _paper(WIDTH, HEIGHT):
             return np.zeros((_H, _W), dtype=np.int32)
 
         def apply(self, q, mark):
-            xy, sides, pressure = sheet._contact(mark)
+            xy, sides, pressure = prefix(sheet._contact(mark), mark.until)
             area = sheet._bounds(xy, sides)
             region = q[area]
             h, w = region.shape
@@ -211,7 +235,7 @@ def _paper(WIDTH, HEIGHT):
                 self.close()
                 raise
 
-        def _contact(self, paint, mark):
+        def _contact(self, paint, mark, *, commit=True):
             if mark.pen=='lift':
                 raise ValueError('colour lift has no calibrated model')
             if mark.owner not in self._loads:
@@ -221,12 +245,15 @@ def _paper(WIDTH, HEIGHT):
             self._sheet.apply(q,mark)
             y,x=q.nonzero()
             if not y.size:
-                return
+                return np.s_[0:1, 0:1], paint[:1, :1]
             box=np.s_[y.min():y.max()+1,x.min():x.max()+1]
             amount=q[box].astype('float64')*(load.depth/65536.)
             if load.mode!='glaze':
                 amount=-np.expm1(-amount)
-            paint[box]=apply(paint[box],load.pigment,amount,load.mode)
+            patch = apply(paint[box], load.pigment, amount, load.mode)
+            if commit:
+                paint[box] = patch
+            return box, patch
 
 
         def draw(self, marks):
@@ -265,9 +292,9 @@ def bounded_renderer(glaze):
     return Bounded
 
 
-def run(rows, width, height, setup):
-    if os.getenv('TINGHUA_DEVICE', 'auto') not in ('auto', 'gpu'):
-        raise ValueError('this historical material needs OpenCL GPU')
+def _contacts(rows, width, height, *, travel=False):
+    from ..platform_backend import require_atelier
+    require_atelier()
     canvas = Canvas(width, height)
     marks, loads = [], {}
     for row in rows:
@@ -286,9 +313,20 @@ def run(rows, width, height, setup):
             raise ValueError('invalid colour contact')
         # Load identity is per stroke, independent of author/group name.
         loads[m.id] = load
-        marks.append(Touch(m.id, m.id, m.xy, m.w, m.p, m.pen, seed, brush, params))
+        params = params.copy()
+        until = cutoff(params) if travel else None
+        marks.append(Touch(m.id, m.id, m.xy, m.w, m.p, m.pen, seed, brush, params, until))
+    return loads, marks
+
+
+def _prepare(rows, width, height, setup, *, travel=False):
+    loads, marks = _contacts(rows, width, height, travel=travel)
     sheet, glaze = _paper(width, height)
-    renderer = setup(sheet, glaze)(loads)
+    return setup(sheet, glaze)(loads), marks
+
+
+def run(rows, width, height, setup, *, travel=False):
+    renderer, marks = _prepare(rows, width, height, setup, travel=travel)
     try:
         rgb = renderer.draw(marks)
         info = dict(backend='mixed', contact='gpu', device=renderer.device,

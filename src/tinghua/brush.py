@@ -23,13 +23,16 @@ _ROWS = 32
 
 @dataclass(frozen=True, slots=True)
 class Stroke:
-    """An immutable mark with straight (unpremultiplied) RGB and opacity."""
+    """A mark with straight RGB and opacity. On plain paper, until stops
+    at a fraction of the full contact path without altering the source mark.
+    """
 
     mark: Mark
     rgb: tuple[int, int, int]
     opacity: float = 1.0
     charge: float | None = None
     angle: tuple[float, ...] = ()
+    until: float | None = None
 
     def __post_init__(self):
         if not isinstance(self.mark, Mark) or self.mark.pen == "nib":
@@ -42,6 +45,8 @@ class Stroke:
                 or any(type(a) not in (int, float) or not -1000 <= a <= 1000 for a in self.angle)):
             raise ValueError("expected up to 32 angles in radians within [-1000, 1000]")
         object.__setattr__(self, "angle", tuple(map(float, self.angle)))
+        if self.until is not None:
+            object.__setattr__(self, "until", _fraction(self.until))
         if (type(self.rgb) not in (tuple, list) or len(self.rgb) != 3
                 or any(type(c) is not int or not 0 <= c <= 255 for c in self.rgb)):
             raise ValueError("expected three integer sRGB channels in [0, 255]")
@@ -59,7 +64,15 @@ class Stroke:
             value["charge"] = self.charge
         if self.angle:
             value["angle"] = list(self.angle)
+        if self.until is not None:
+            value["until"] = self.until
         return value
+
+
+def _fraction(value):
+    if type(value) not in (float, int) or not 0 < value <= 1:
+        raise ValueError("until must be a fraction in (0, 1]")
+    return float(value)
 
 
 def _linear(c):
@@ -111,6 +124,31 @@ def _path(mark, canvas):
     r = np.interp(t, widths, w[:, 0]) * (.5 + 1.5 * np.sqrt(p))
     r *= scale / 2
     return np.column_stack((np.interp(t, pos, xy[:, 0]), np.interp(t, pos, xy[:, 1]), r, p))
+
+
+def _travel(path):
+    return np.r_[0., np.cumsum(np.hypot(*np.diff(path[:, :2], axis=0).T))]
+
+
+def _stroke_path(stroke, canvas):
+    """Clip the original contacts by pixel arc length, including a partial last span."""
+    path = _path(stroke.mark, canvas)
+    if stroke.until is None or stroke.until == 1:
+        return path
+    arc = _travel(path)
+    stop = arc[-1] * stroke.until
+    end = max(1, arc.searchsorted(stop))
+    # Cumulative rounding at an exact turn can create a spurious span
+    # below the strand direction floor in _contact and color.cl. Its cap
+    # would compete with the real one using a different dry-brush track.
+    if end > 1 and stop - arc[end-1] < 1e-9:
+        return path[:end]
+    if arc[end] - stop >= 1e-9:
+        # Even a long straight stroke may have only two samples. Interpolate
+        # the actual radius and pressure, never re-fit the source profiles.
+        u = (stop - arc[end-1]) / (arc[end] - arc[end-1])
+        path[end] = path[end-1] + u * (path[end] - path[end-1])
+    return path[:end+1]
 
 
 def _contact(x, y, a, b, pen):
@@ -184,10 +222,9 @@ def _texture(pen, radius, pressure, track, rows, cols, size):
     return np.clip(.17 + .61*pressure + 1.09*(load - .4) + .83*tooth + .38*variation, 0, 1)
 
 
-def _paint(paper, stroke, canvas, box):
+def _paint(paper, stroke, canvas, box, *, emit=None):
     l, t, right_edge, bottom_edge = box
-    mark = stroke.mark
-    path = _path(mark, canvas)
+    path = _stroke_path(stroke, canvas)
     x, y, r, _ = path.T
     left, top = max(l, floor(min(x-r)-.5)), max(t, floor(min(y-r)-.5))
     right, bottom = min(right_edge, ceil(max(x+r)+.5)), min(bottom_edge, ceil(max(y+r)+.5))
@@ -197,10 +234,10 @@ def _paint(paper, stroke, canvas, box):
     bands = max(1, 1_048_576 // (right-left))
     for first in range(top, bottom, bands):
         _band(paper, stroke, path, left, first, right, min(bottom, first+bands),
-              l, t, canvas.pixels)
+              l, t, canvas.pixels, emit)
 
 
-def _band(paper, stroke, path, left, top, right, bottom, origin_x, origin_y, size):
+def _band(paper, stroke, path, left, top, right, bottom, origin_x, origin_y, size, emit=None):
     mark = stroke.mark
     textured = mark.pen in ("side", "dry")
     mask = np.full((bottom-top, right-left), -.5 if textured else 0, np.float32)
@@ -250,13 +287,18 @@ def _band(paper, stroke, path, left, top, right, bottom, origin_x, origin_y, siz
     rows += top - origin_y
     cols += left - origin_x
     alpha = np.rint(edge * (stroke.opacity * 255)).astype(np.uint32)[:, None]
-    old = paper[rows, cols].astype(np.uint32)
     color = 65535 if mark.pen == "lift" else _DECODE[list(stroke.rgb)]
+    if emit is not None:
+        emit(rows, cols, alpha, color)
+        return
+    old = paper[rows, cols].astype(np.uint32)
     paper[rows, cols] = (old * (255 - alpha) + color * alpha + 127) // 255
 
 
 def _validate_paint(s, canvas):
     pen = s.mark.pen
+    if s.until is not None and canvas.paper != "plain":
+        raise ValueError("until requires plain paper")
     if pen not in PAPERS[canvas.paper]:
         raise ValueError(f"{pen} unavailable on {canvas.paper} paper")
     if canvas.paper == "plain" and max(s.mark.w) > 14:
@@ -356,12 +398,14 @@ def _region(items, canvas, box):
     l, t, r, b = box
     width, height = canvas.pixels
     paper = np.full((b-t, r-l, 3), 65535, np.uint16)
-    from ._opencl import select
-    engine, _ = select()
+    from ._opencl import select_plain
+    engine, _ = select_plain()
     if engine is None:
         for stroke in items:
             if stroke.opacity:
                 _paint(paper, stroke, canvas, box)
+    elif getattr(engine, 'backend', None) == 'metal':
+        engine.paint(paper, items, canvas, box)
     else:
         from ._tiles import paint
         paint(engine, paper, items, canvas, box)

@@ -35,7 +35,7 @@ summary::-webkit-details-marker{display:none}
 main{min-height:0;display:grid;padding:4px clamp(12px,3vw,60px)}
 #stage{container-type:size;display:grid;place-items:center;min-height:0}
 #paper{position:relative;width:min(100cqw,calc(100cqh * var(--ratio)));box-shadow:0 2px 3px #48351910,0 10px 28px #493b240b;cursor:crosshair}
-#paper img{width:100%;display:block;user-select:none}
+#paper canvas{width:100%;display:block;user-select:none}
 #pin{position:absolute;translate:-50% -50%;width:16px;height:16px;border:2px solid var(--red);box-shadow:0 0 0 2px white;border-radius:50%;pointer-events:none}
 .location{position:absolute;bottom:10px;left:50%;transform:translateX(-50%);border-radius:20px;white-space:nowrap;background:#fffffff5;box-shadow:var(--shade)}
 .location:has(#clear[hidden]){display:none}
@@ -62,7 +62,7 @@ progress::-webkit-progress-value{background:var(--red)}
 #send{width:36px;height:36px;padding:0;flex:none}
 #send:disabled{opacity:1;color:#fff;background:#c7c5be}
 #text::placeholder{color:#87847c}
-body[data-phase=idle] .status,body[data-phase=ready] .status,body[data-phase=paused] .status{display:none}
+body[data-phase=idle] .status{display:none}
 body[data-phase=idle] .bar{height:28px}
 body[data-phase=idle] footer{padding-top:13px}
 body[data-phase=idle] #history{margin-top:-12px}
@@ -86,6 +86,7 @@ body[data-phase=idle] #history{margin-top:-12px}
    <div class="tools">
     <div id="details"><div id="connection"></div><span id="size"></span></div>
     <label>绘制节奏<select id="pace" aria-label="绘制节奏"><option value="600">慢速</option><option value="140" selected>适中</option><option value="25">快速</option></select></label>
+    <button id="replay" hidden>逐笔回放</button>
     <button id="demo" hidden>示范绘制</button>
     <button id="reload" disabled><span>重新载入</span></button>
     <button id="tools" aria-expanded="false" aria-controls="developer">开发工具</button>
@@ -103,7 +104,7 @@ body[data-phase=idle] #history{margin-top:-12px}
 <main>
  <div id="stage">
   <div id="paper" hidden>
-   <img alt="当前画面" draggable="false"><i id="pin" hidden></i>
+   <canvas role="img" aria-label="当前画面"></canvas><i id="pin" hidden></i>
    <div class="location"><button id="coords" disabled>点按画面定位</button><button id="clear" hidden aria-label="取消定位">×</button></div>
   </div>
  </div>
@@ -146,7 +147,8 @@ function error(message) {
 function controls() {
   const phase = shown?.phase, idle = phase === 'idle';
   const blocked = pending && pending !== 'next' && pending !== 'state';
-  $('send').disabled = !shown || !!blocked || !text.value.trim();
+  text.disabled = !!shown?.replaying;
+  $('send').disabled = !shown || shown.replaying || !!blocked || !text.value.trim();
   $('reload').disabled = !!blocked || (!shown && !!pending);
   const reload = !shown || idle ? '重新载入' : '放弃并重载';
   $('reload').title = reload;
@@ -159,11 +161,15 @@ function controls() {
   $('redo').hidden = !idle || !shown.redo;
   $('demo').hidden = !idle || !shown.demo || shown.count !== 0;
   $('demo').disabled = !!pending;
-  $('pause').hidden = phase !== 'playing';
+  $('replay').hidden = !idle || !shown.replayable;
+  $('replay').disabled = !!pending;
+  $('pause').hidden = phase !== 'playing' && !(phase === 'waiting' && shown.changed);
+  $('pause').title = phase === 'waiting' ? '停止等待，保留当前试稿' : '空格暂停';
   $('resume').hidden = phase !== 'paused';
-  $('accept').hidden = !['paused','ready'].includes(phase);
+  $('accept').hidden = shown?.replaying || !['paused','ready'].includes(phase);
   $('accept').disabled = !!pending || phase === 'playing' || !shown?.changed;
   $('discard').hidden = !shown || idle || phase === 'playing';
+  $('discard').textContent = shown?.replaying ? '返回原作' : '放弃';
   for (const id of ['pause','resume','discard']) $(id).disabled = !!blocked;
 }
 
@@ -201,7 +207,12 @@ coords.onclick = () => {
 
 function display(s, image) {
   if (image) {
-    paper.firstElementChild.replaceWith(image);
+    const canvas = paper.firstElementChild;
+    if (!s.region) [canvas.width, canvas.height] = s.canvas.pixels;
+    const [x,y] = s.region || [0,0];
+    const ctx = canvas.getContext('2d');
+    if (image instanceof ImageData) ctx.putImageData(image,x,y);
+    else ctx.drawImage(image,x,y);
     paper.style.setProperty('--ratio',s.canvas.pixels[0] / s.canvas.pixels[1]);
     paper.hidden = false;
   }
@@ -211,7 +222,8 @@ function display(s, image) {
   document.body.dataset.phase = s.phase;
   $('size').textContent = s.canvas.design.join(' × ') + '　' + s.count + ' 笔';
   $('size').title = '原图 ' + s.canvas.pixels.join(' × ') + ' 像素';
-  if (previous?.phase !== s.phase) $('phase').textContent = phases[s.phase];
+  $('phase').textContent = s.replaying && s.phase === 'ready' ? '回放完成'
+    : s.phase === 'playing' && s.in_stroke ? '行笔中' : phases[s.phase];
   $('status').classList.toggle('idle',s.phase === 'idle');
   const progress = s.total > 0 && s.phase !== 'idle' && s.phase !== 'waiting';
   $('steps').textContent = progress ? s.done + ' / ' + s.total : '';
@@ -221,8 +233,8 @@ function display(s, image) {
     $('progress').value = s.done;
   }
   $('connection').classList.toggle('online',s.agent);
-  if (previous?.agent !== s.agent) $('connection').textContent = s.agent ? '外部画者' : '离线示范';
-  text.placeholder = s.agent ? '写下想画的内容，或告诉画者要改哪里…' : s.canvas.source_design ? '连接画者后可用文字改画，或在菜单中提交操作' : (s.demo ? '试着输入「画一瓶花」' : '示范指令「把红花改成紫色」或「把紫花改成红色」');
+  if (previous?.agent !== s.agent) $('connection').textContent = s.streaming ? '往返画者' : s.agent ? '外部画者' : '离线示范';
+  text.placeholder = s.replaying ? '只读回放 · 返回原作后可以继续创作' : s.agent ? '写下想画的内容，或告诉画者要改哪里…' : s.canvas.source_design ? '连接画者后可用文字改画，或在菜单中提交操作' : (s.demo ? '试着输入「画一瓶花」' : '示范指令「把红花改成紫色」或「把紫花改成红色」');
   $('history').hidden = !s.note || s.phase === 'playing' || s.note.startsWith('离线示范 ·');
   for (const id of ['prompt','note']) {
     const value = s[id] ? (id === 'prompt' ? '你　' : '') + s[id] : '';
@@ -241,23 +253,35 @@ async function request(op, fields = {}) {
   try {
     const body = op === 'state' ? {op} : {op,frame:shown.frame,...fields};
     const reply = await fetch('/api',{
-      method:'POST', headers:{'Content-Type':'application/json','X-Tinghua':'__TOKEN__'},
+      method:'POST', headers:{'Content-Type':'application/json','Accept':'application/octet-stream','X-Tinghua':'__TOKEN__'},
       body:JSON.stringify(body)
     });
-    const s = await reply.json();
+    let s, image;
+    if (reply.headers.get('Content-Type') === 'application/octet-stream') {
+      const data = new Uint8Array(await reply.arrayBuffer()), end = data.indexOf(10);
+      s = JSON.parse(new TextDecoder().decode(data.subarray(0,end)));
+      const [,,w,h] = s.region;
+      if (data.length-end-1 !== w*h*3) throw new Error('局部画面不完整，请重新载入');
+      image = new ImageData(w,h);
+      for (let i = end+1, j = 0; i < data.length; i += 3, j += 4) {
+        image.data[j] = data[i]; image.data[j+1] = data[i+1];
+        image.data[j+2] = data[i+2]; image.data[j+3] = 255;
+      }
+    } else s = await reply.json();
     if (id !== serial) return;
     if (reply.status === 409 && op === 'accept') {
       error('保存冲突，未覆盖作品。试稿仍在画台上。选择「更多 → 放弃并重载」会丢弃试稿，打开已保存的版本。');
       return;
     }
     if (!reply.ok) throw new Error(s.message || s.error);
-    let image;
-    if (s.png !== shown?.png) {
+    if (!image && (s.region || shown?.region || s.png !== shown?.png)) {
       image = new Image();
       image.alt = '当前画面';
       image.draggable = false;
       image.src = 'data:image/png;base64,' + s.png;
       await image.decode();
+    }
+    if (image) {
       if (id !== serial) return;
       await new Promise(requestAnimationFrame);
       if (id !== serial) return;
@@ -266,12 +290,12 @@ async function request(op, fields = {}) {
     error('');
     if (op === 'say' && text.value.trim() === fields.text) text.value = '';
     if (op === 'start') tools(false);
-    if (s.phase === 'waiting') timer = setTimeout(() => request('state'),500);
+    if (s.phase === 'waiting') timer = setTimeout(() => request('state'),s.streaming ? 100 : 500);
     if (s.phase === 'playing') timer = setTimeout(async () => {
       // 暂停后立即继续时，等上一次 next 结束，避免并发拉取。
       await advancing;
-      if (id === serial) advancing = request('next');
-    }, Number($('pace').value));
+      if (id === serial) advancing = request('next',{region:true});
+    }, s.in_stroke ? Math.round(Number($('pace').value) / 12) : Number($('pace').value));
   } catch (err) {
     if (id !== serial) return;
     error('操作失败 · ' + err.message);
@@ -287,7 +311,7 @@ async function request(op, fields = {}) {
   }
 }
 
-for (const op of ['undo','redo','demo','pause','resume','accept','discard']) {
+for (const op of ['undo','redo','demo','replay','pause','resume','accept','discard']) {
   $(op).onclick = () => request(op);
 }
 $('reload').onclick = () => request(shown ? 'reload' : 'state');

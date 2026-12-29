@@ -8,6 +8,7 @@ import sqlite3
 import sys
 
 from . import saved, store
+from .lesson import TECHNIQUES
 from .model import Canvas, PAPERS, Conflict
 from .preview import _png
 from .atelier import works as atelier
@@ -22,7 +23,7 @@ _PALETTES = {
     'vangogh': ('wet-oil', 'vangogh'),
     'monet': ('wet-oil', 'monet'),
 }
-_TOPICS = {'start', 'practice', 'samples', *(topic for _, topic in _PALETTES.values())}
+_TOPICS = {*TECHNIQUES, 'start', 'practice', 'samples', 'studio', 'figure', *(topic for _, topic in _PALETTES.values())}
 
 
 class _AgentParser(ArgumentParser):
@@ -48,7 +49,8 @@ Agent calls (one JSON request on stdin or in a file):
 Optional browser desk:
   tinghua desk still.th""")
     commands = parser.add_subparsers(dest='cmd', required=True)
-    commands.add_parser('device', help='show the selected rendering device (TINGHUA_DEVICE=auto, gpu or cpu)')
+    device = commands.add_parser('device', help='show the selected rendering device (TINGHUA_DEVICE=auto, gpu, cpu, metal or opencl)')
+    device.add_argument('--capabilities', action='store_true', help='inspect platform and material support')
     for cmd, help_text in (
         ('new', 'create a blank work'),
         ('demo', 'create an original still life'),
@@ -88,7 +90,10 @@ Optional browser desk:
     p = commands.add_parser('desk', help='open the local writing and painting desk for an existing work')
     p.add_argument('work', type=Path)
     p.add_argument('--batch', type=int, default=1, help='edits per visible step (default 1)')
-    p.add_argument('--painter', type=Path, help='trusted Python program receiving each prompt, image and current strokes')
+    p.add_argument('--whole-strokes', action='store_true', help='skip intermediate contact previews')
+    mode = p.add_mutually_exclusive_group()
+    mode.add_argument('--painter', type=Path, help='trusted Python program receiving each prompt, image and current strokes')
+    mode.add_argument('--stream-painter', type=Path, help='trusted Python painter receiving a fresh observation after each batch')
     p.add_argument('--no-browser', action='store_true', help='print the loopback address only')
     p = commands.add_parser('agent', allow_abbrev=False, help='one JSON tool call using a host-selected work')
     p.add_argument('work', type=Path, nargs='?')
@@ -104,8 +109,11 @@ Optional browser desk:
     p.add_argument('--output',type=Path)
     p.add_argument('--controls',action='store_true')
     p.add_argument('--allow-accept',action='store_true')
-    p = commands.add_parser('guide', help='offline help: start (English), practice (中文)')
+    p = commands.add_parser('guide', help='offline help: start (English), practice (中文), passes, pace, continuity')
     p.add_argument('material', nargs='?', choices=sorted(_TOPICS.union(atelier.STUDIOS)))
+    p.add_argument('--export', type=Path, help='new folder for one painting lesson (see guide practice)')
+    p.add_argument('--references', type=Path, help='optional local originals pack root, requires --export')
+    p.add_argument('--code', action='store_true', help='include readable local brush code with --export')
     commands.add_parser('studies', help='list brushes, materials and optional palettes')
     p = commands.add_parser('swatch', help='paint a palette sample on new paper (atelier)')
     p.add_argument('palette', choices=sorted(_PALETTES))
@@ -153,11 +161,11 @@ def _load(path, canvas):
         raise ValueError('expected a list of strokes')
     result = []
     for pos, raw in enumerate(data):
-        if not isinstance(raw, dict) or set(raw) - {'mark','rgb','opacity','charge','angle'}:
+        if not isinstance(raw, dict) or set(raw) - {'mark','rgb','opacity','charge','angle','until'}:
             raise ValueError(f'invalid stroke {pos}')
         try:
             result.append(Stroke(canvas.mark(**raw['mark']), raw['rgb'], raw.get('opacity', 1),
-                                 raw.get('charge'), raw.get('angle', ())))
+                                 raw.get('charge'), raw.get('angle', ()), raw.get('until')))
         except (TypeError, KeyError, ValueError) as exc:
             raise ValueError(f'invalid stroke {pos}: {exc}') from exc
     return result
@@ -221,9 +229,12 @@ def execute(a):
         return call(a.work,_json(a.request),only=a.only,controls=a.controls,
                     allow_accept=a.allow_accept,output=a.output)
     if a.cmd == 'device':
-        from ._opencl import select
-        engine, reason = select()
-        return dict(backend='opencl' if engine else 'cpu',
+        if a.capabilities:
+            from .platform_backend import capabilities
+            return capabilities()
+        from ._opencl import select_plain
+        engine, reason = select_plain()
+        return dict(backend=getattr(engine, 'backend', 'opencl') if engine else 'cpu',
                     device=engine.name if engine else 'NumPy', reason=reason)
     cmd, path = a.cmd, a.work
     if cmd in ('undo','redo') and saved.is_work(path):
@@ -304,11 +315,18 @@ def main(argv=None):
         if args.cmd == 'guide':
             from importlib.resources import files
             material = args.material
+            if args.export is not None:
+                from .lesson import export
+                topic = next((k for k, (_, t) in _PALETTES.items() if material == t), material)
+                print(json.dumps(export(topic, args.export, args.references, args.code)))
+                return
+            if args.code or args.references is not None:
+                raise ValueError('--code and --references require --export')
             if material in _TOPICS:
                 page = material.upper().replace('-', '_')
             elif material in (None, 'graphite', 'transfer'):
                 page = 'ATELIER'
-            elif material == 'ink':
+            elif material in ('ink', 'wash-ink'):
                 page = 'INK'
             elif atelier.STUDIOS[material][-1] in ('oil', 'silk'):
                 page = 'SILK_OIL'
@@ -318,7 +336,8 @@ def main(argv=None):
             return
         if args.cmd == 'desk':
             from .desk import serve
-            return serve(args.work, painter=args.painter, batch=args.batch, browser=not args.no_browser)
+            return serve(args.work, painter=args.painter, stream_painter=args.stream_painter,
+                         batch=args.batch, continuous=not args.whole_strokes, browser=not args.no_browser)
         print(json.dumps(execute(args), allow_nan=False))
     except (sqlite3.Error, OSError, ValueError, RuntimeError) as exc:
         if args.cmd in ('agent','work'):

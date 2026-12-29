@@ -35,9 +35,9 @@ class DryTests(unittest.TestCase):
                 module = import_module("tinghua.atelier." + key)
                 with patch.object(module, "run") as run:
                     module.render([])
-                    run.assert_called_once_with([], width, height, module.setup)
+                    run.assert_called_once_with([], width, height, module.setup, travel=True)
                     module.render([], width=64, height=75)
-                    run.assert_called_with([], 64, 75, module.setup)
+                    run.assert_called_with([], 64, 75, module.setup, travel=True)
                 for w, h in ((63, 64), (64, 63), (70.5, 70), (64, "70")):
                     with self.assertRaises(ValueError):
                         module.render([], width=w, height=h)

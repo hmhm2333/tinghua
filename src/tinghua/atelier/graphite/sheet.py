@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import math
 
-from ..base import _fibres, _contact
+from ..base import _fibres, _contact, prefix
 import numpy as np
 
 from .opencl import OpenCL
@@ -60,7 +60,7 @@ class Graphite:
 
     def contact(self, mark):
         """An immutable local readback, before any lift, transfer or colour operation."""
-        return self._deposit(*_contact(mark))
+        return self._deposit(*prefix(_contact(mark), mark.until))
 
     def apply(self, q, mark):
         self.apply_tile(q, mark, *self.contact(mark))
@@ -76,9 +76,10 @@ class Graphite:
             if region.min() < 0:
                 raise OverflowError("graphite deposit exceeds int32 capacity")
 
-    def photo(self, q):
+    def photo(self, q, area=None):
+        paper = self._base if area is None else self._base[area]
         density = -np.expm1(q.astype("f") * (-1 / 65536.))
-        return np.rint(self._base - (self._base - 18) * density).astype(np.uint8)
+        return np.rint(paper - (paper - 18) * density).astype(np.uint8)
 
     def close(self):
         self._gpu.close()

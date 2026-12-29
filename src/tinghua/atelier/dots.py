@@ -54,4 +54,4 @@ def setup(sheet, glaze):
 def render(rows, *, width=1280, height=720):
     if any(type(n) is not int or n < 64 for n in (width, height)):
         raise ValueError("design dimensions must be integers of at least 64")
-    return run(rows, width, height, setup)
+    return run(rows, width, height, setup, travel=True)

@@ -8,15 +8,27 @@ _THICKNESS = {'膏': 6.6, '铲': 5.3, '挑': 3.35, '横': .41, '厚': .88, '折'
 
 def relief(Ground, glaze, knives, initial):
     thickness = dict(_THICKNESS, 铺=4.6, 膏=5.85) if initial else _THICKNESS
+
+    def margin(mark):
+        return 15 if mark.brush in knives else 4
+
     class Relief(Ground):
         def _start(self, loads):
             self.height = np.zeros(self._base.shape[:2], dtype='f')
             self.colour = self._base.copy()
             self.sun = np.array([1., .866, .62], dtype='f')
-            self.swatch = {
+            self.swatch = {}
+            self.add_loads(loads)
+
+        def add_loads(self, loads):
+            super().add_loads(loads)
+            self.swatch.update({
                 k: glaze.apply(np.zeros((1, 1, 3), dtype='f'), v.pigment, 1., v.mode)[0, 0]
                 for k, v in loads.items()
-            }
+            })
+
+        def trial_state(self, mark):
+            return margin(mark), (self.paint, self.colour, self.height)
 
         def _contact(self, paint, mark):
             q = self._sheet.blank()
@@ -25,7 +37,7 @@ def relief(Ground, glaze, knives, initial):
             if not y.size:
                 return
             fill = mark.brush in knives
-            halo = 15 if fill else 4
+            halo = margin(mark)
             box = np.s_[max(0, y.min()-halo):y.max()+halo+1, max(0, x.min()-halo):x.max()+halo+1]
             m = np.asarray(q)[box].astype('f') / 65536.
             amount = -np.expm1(-m*self._loads[mark.owner].depth)

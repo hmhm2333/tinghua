@@ -1,5 +1,7 @@
 # 莫奈式外光油彩 · 一束光能走多远
 
+`tinghua guide monet --export outdoor --code` 给出可去掉柔擦的一小段。中稿复看同一刻的光还能否联系不同表面，再决定柔擦或保留原来的厚笔。
+
 看看浅墙和墙脚的草。日光下，墙上的粉黄和草上的黄绿能否合成一片亮？再看同一面墙从日照转进阴影，哪一小段忽然偏紫？先分清这两种变化，再决定墙脚要画清多少。
 
 ```text
@@ -28,4 +30,4 @@ p.preview("m-across.png")
 
 **油色发脏时。** 别急着补白。让暖色和冷色并排露出，少来回覆盖。太透可加用色量 `depth`，亮边太硬可减新增膏高 `thickness`。`wipe` 压低旧膏，不会把混在一起的颜色分开。
 
-`monet.swatch()` 只建可改的 `wet-oil` 试纸。单笔可从 `tinghua.studies.palettes.oil` 单独借用，按画面改压力或舍去。出图需 Windows、NVIDIA OpenCL 和 atelier 依赖，每次用新文件名。材料参数见 `tinghua guide wet-oil`。
+`monet.swatch()` 只建可改的 `wet-oil` 试纸。单笔可从 `tinghua.studies.palettes.oil` 单独借用，按画面改压力或舍去。出图需 Windows NVIDIA OpenCL（或待真机验证的 macOS Metal）和 atelier 依赖，每次用新文件名。材料参数见 `tinghua guide wet-oil`。

@@ -12,7 +12,9 @@ The distribution keeps the small offline demo and general brush tools. No museum
 
 ## Dependencies
 
-The Python runtime, NumPy, optional SciPy and opencv-python-headless, and the system OpenCL runtime and driver are separate components with their own terms. They are not bundled with Tinghua. Building uses uv_build. The optional cross-platform comparison in CI uses Pillow.
+The Python runtime, NumPy, optional SciPy and opencv-python-headless, and the system Metal and OpenCL runtimes and drivers are separate components with their own terms. They are not bundled with Tinghua. Building uses uv_build. The optional cross-platform comparison in CI uses Pillow.
+
+A separately distributed reference archive contains museum reproductions. The software MIT license does not cover those files. Consult the SOURCES.md in each reference folder.
 
 ## 分享画作
 

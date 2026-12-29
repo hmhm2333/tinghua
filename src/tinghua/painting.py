@@ -49,6 +49,8 @@ class Painting:
                                 brush if is_transfer or is_graphite else pen)
         row = dict(kind='contact', seed=name(key if seed is None else seed),
                    **asdict(mark))
+        if (is_transfer or is_graphite) and 'until' in options:
+            row['params'] = {'until': options.pop('until')}
         if is_graphite:
             if color is not None or options or depth != 1. or mode != 'opaque':
                 raise ValueError('graphite takes color=None and no paint load')

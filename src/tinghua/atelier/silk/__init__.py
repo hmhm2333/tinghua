@@ -13,4 +13,4 @@ def render(rows, variant, *, width=2560, height=1440):
     from .paint import setup
     if type(width) is not int or type(height) is not int or min(width, height) < 64:
         raise ValueError("design width and height must be integers of at least 64")
-    return run(rows, width, height, partial(setup, variant=variant))
+    return run(rows, width, height, partial(setup, variant=variant), travel=True)

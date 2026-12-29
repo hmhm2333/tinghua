@@ -1,76 +1,26 @@
-"""Small Windows OpenCL 1.2 host for the colour rasterizer. No bundled driver."""
+"""Small OpenCL 1.2 host for the colour rasterizer. No bundled driver."""
 import atexit
 import ctypes as ct
 from contextlib import ExitStack
 from functools import lru_cache
 from importlib.resources import files
-import os
 import sys
 from threading import Lock
 
-P, U, I, Z, Bits = ct.c_void_p, ct.c_uint, ct.c_int, ct.c_size_t, ct.c_uint64
+from . import platform_backend as backend
+from .platform_backend import Bits, I, P, U, Z, Unavailable, bind, check
+
 _lock = Lock()
 
 
-class Unavailable(RuntimeError):
-    """Only missing capabilities permit auto mode to use the CPU."""
-
-
-def check(rc):
-    if rc:
-        raise RuntimeError(f'OpenCL error {rc}')
-
-
-def bind(lib, name, result, *args):
-    fn = getattr(lib, 'cl' + name)
-    fn.argtypes, fn.restype = args, result
-    return fn
-
-
 def _select(lib):
-    platforms = bind(lib, 'GetPlatformIDs', I, U, P, P)
-    devices = bind(lib, 'GetDeviceIDs', I, P, Bits, U, P, P)
-    info = bind(lib, 'GetDeviceInfo', I, P, U, Z, P, P)
-    count = U()
-    rc = platforms(0, None, ct.byref(count))
-    if rc == -1001:
-        raise Unavailable('no OpenCL platform')
-    check(rc)
-    ids = (P * count.value)()
-    check(platforms(count, ids, None))
-    options = []
-    for platform in ids:
-        rc = devices(platform, 4, 0, None, ct.byref(count))  # GPU only
-        if rc == -1:
-            continue
-        check(rc)
-        gpus = (P * count.value)()
-        check(devices(platform, 4, count, gpus, None))
-        for gpu in gpus:
-            def get(key, value):
-                check(info(gpu, key, ct.sizeof(value), ct.byref(value), None))
-                return value.value
-            if not get(0x1027, U()) or not get(0x1028, U()):  # available, compiler
-                continue
-            extensions = get(0x1030, ct.create_string_buffer(16384)).split()
-            if b'cl_khr_fp64' not in extensions:
-                continue
-            name = get(0x102B, ct.create_string_buffer(1024)).decode('utf8', 'replace')
-            options.append((get(0x1002, U()), name, P(gpu)))
-    if not options:
-        raise Unavailable('no available OpenCL GPU with cl_khr_fp64')
-    _, name, device = max(options, key=lambda x: x[0])
-    return name, device
+    gpu = backend.ordinary_gpu(list(backend._devices(lib)))
+    return gpu.name, gpu.handle
 
 
 class _Engine:
     def __init__(self, source='color.cl'):
-        if sys.platform != 'win32' or ct.sizeof(P) != 8:
-            raise Unavailable('GPU backend requires 64-bit Windows')
-        try:
-            self.lib = ct.WinDLL('OpenCL.dll', winmode=0x800)  # system32
-        except FileNotFoundError as exc:
-            raise Unavailable('OpenCL runtime not installed') from exc
+        self.lib = backend.load_opencl()
         self.name, device = _select(self.lib)
         with ExitStack() as stack:
             self.context = self.create(stack, 'Context', (P,U,P,P,P), None, 1, ct.byref(device), None, None)
@@ -116,21 +66,38 @@ class _Engine:
             check(self.read(self.queue, result, 1, 0, paper.nbytes, paper.ctypes.data, 0, None, None))
 
 
-@lru_cache(maxsize=1)
-def _probe():
+@lru_cache(maxsize=2)
+def _probe(explicit=False):
+    # Keep a non-Windows opt-in separate from a cached auto decision.
     try:
         return _Engine(), None
     except Unavailable as exc:
         return None, str(exc)
 
 
+def select_plain():
+    if backend.use_metal():
+        from ._metal import device_name
+        from ._metal_plain import Compositor
+        try:
+            return Compositor(device_name()), None
+        except Unavailable as exc:
+            if backend.mode() != 'auto':
+                raise
+            return None, str(exc)
+    return select()
+
+
 def select():
-    mode = os.environ.get('TINGHUA_DEVICE', 'auto')
+    mode = backend.mode()
     if mode == 'cpu':
         return None, 'requested CPU'
-    if mode not in ('auto', 'gpu'):
-        raise ValueError('TINGHUA_DEVICE must be auto, gpu or cpu')
-    engine, reason = _probe()
-    if engine is None and mode == 'gpu':
+    if backend.use_metal():
+        reason = 'legacy material simulation requires FP64 OpenCL or CPU'
+        if mode != 'auto':
+            raise Unavailable(reason)
+        return None, reason
+    engine, reason = _probe(sys.platform != 'win32' and mode in ('gpu', 'opencl'))
+    if engine is None and mode in ('gpu', 'opencl'):
         raise Unavailable(reason)
     return engine, reason

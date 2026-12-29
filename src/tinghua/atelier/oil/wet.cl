@@ -1,7 +1,7 @@
 // 每一笔紧跟原生 deposit。在设备上保留未干颜色和等效膏层高度，依次换色、压刀和取光。
 inline int address(int x,int y){return clamp(y,0,H-1)*W+clamp(x,0,W-1);}
-kernel void begin_sheet(global const float *base, global float4 *oil,global float *wet){
- int i=get_global_id(0);float3 c=vload3(i,base);oil[i]=(float4)(c,0.f);vstore3(c,i,wet);
+kernel void begin_sheet(global const float *base, global float4 *oil){
+ int i=get_global_id(0);float3 c=vload3(i,base);oil[i]=(float4)(c,0.f);
 }
 kernel void carry(global const int *q,global float4 *oil,int left,int top,int width,int cr,int cg,int cb,int depth,int thickness,int squeeze,int fill,int wipe){
  int j=get_global_id(0);
@@ -39,4 +39,33 @@ kernel void raking(global const int *q,global const float4 *oil,global float *we
  float lit=1.f-clamp((shadow-here)*.168f,0.f,.61f);
  float3 rgb=oil[i].xyz*(.365f+1.38f*d)+fmax(0.f,sheen-.011f)*.092f*(float3)(1.f,.866f,.62f);
  vstore3(clamp(rgb*lit,0.f,1.f),i,wet);
+}
+
+// A partial stroke is a trial on the exact pre-stroke paint and lit image.
+kernel void save_region(global const float4 *oil,global const float *wet,
+                        global float4 *before,global float *patch,int left,int top,int width){
+ int j=get_global_id(0),i=(top+j/width)*W+left+j%width;
+ before[j]=oil[i];
+ vstore3(vload3(i,wet),j,patch);
+}
+// The table stores inclusive lower bounds. No device pow() or rounding.
+inline uchar srgb8(float x,global const float *thresholds){
+ int code=0;
+ for(int bit=128;bit;bit>>=1){
+   int candidate=code+bit;
+   if(x>=thresholds[candidate-1])code=candidate;
+ }
+ return (uchar)code;
+}
+kernel void read_region(global float4 *oil,global float *wet,global const float4 *before,
+                        global const float *saved,global const float *thresholds,global uchar *out,
+                        int left,int top,int width,int restore){
+ int j=get_global_id(0),i=(top+j/width)*W+left+j%width;
+ float3 shown=vload3(i,wet);
+ if(restore){
+   oil[i]=before[j];
+   vstore3(vload3(j,saved),i,wet);
+ }
+ vstore3((uchar3)(srgb8(shown.x,thresholds),srgb8(shown.y,thresholds),
+                  srgb8(shown.z,thresholds)),j,out);
 }

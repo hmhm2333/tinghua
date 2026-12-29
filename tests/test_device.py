@@ -11,6 +11,7 @@ from tinghua.model import Canvas
 
 
 class DeviceTests(TestCase):
+    @patch("sys.platform", "win32")
     def test_selection(self):
         with patch.dict(os.environ, {}, clear=False), patch.object(_opencl, '_probe') as probe:
             os.environ.pop('TINGHUA_DEVICE', None)
@@ -26,6 +27,7 @@ class DeviceTests(TestCase):
             with self.assertRaises(ValueError):
                 _opencl.select()
 
+    @patch("sys.platform", "win32")
     def test_cpu_bypasses_probe_and_auto_reports_errors(self):
         with patch.object(_opencl, '_probe', side_effect=RuntimeError('build failed')):
             with patch.dict(os.environ, TINGHUA_DEVICE='cpu'):

@@ -53,14 +53,23 @@ def _paint(proc, request, answers):
 
 
 class Desk:
-    def __init__(self, path, *, painter=None, batch=1):
-        self.live = Live(path, batch=batch)
+    def __init__(self, path, *, painter=None, stream_painter=None, batch=1, continuous=False):
+        if painter and stream_painter:
+            raise ValueError('choose a single painter')
+        self.live = Live(path, batch=batch, continuous=continuous)
         self.painter = Path(painter).resolve(strict=True) if painter else None
+        self.stream_path = Path(stream_painter).resolve(strict=True) if stream_painter else None
+        self.stream = None
+        self.image_only = False
         self.job = None
         self.lock = Lock()
         self.last = None
 
     def _cancel(self):
+        self.image_only = False
+        if self.stream:
+            self.stream.close()
+            self.stream = None
         if self.job:
             proc, _, _ = self.job
             self.job = None
@@ -70,10 +79,17 @@ class Desk:
     def close(self):
         with self.lock:
             self._cancel()
+            self.live.close()
 
     def _ask(self):
         live = self.live
         try:
+            if self.stream_path:
+                from .stream_painter import StreamPainter
+                if not self.stream:
+                    self.stream = StreamPainter(self.stream_path)
+                self.stream.send(dict(live.request(image_only=self.image_only), frame=live.frame))
+                return
             if not self.painter:
                 live.call('reply', frame=live.frame, **_sample(live))
                 return
@@ -85,9 +101,27 @@ class Desk:
             self.job = proc, answers, live.frame
             Thread(target=_paint, args=(proc, request, answers), daemon=True).start()
         except (OSError, ValueError) as exc:
+            self._cancel()
             live.call('failed', frame=live.frame, note=str(exc))
 
     def _poll(self):
+        if self.stream and self.live.phase == 'waiting':
+            live = self.live
+            try:
+                answer = self.stream.poll()
+                if answer is None:
+                    return
+                self.image_only = answer.get('next_context') == 'image'
+                if answer['edits']:
+                    live.call('reply', frame=answer['frame'], edits=answer['edits'], note=answer['note'])
+                else:  # Only a final reply can have an empty edit list.
+                    live.call('finished', frame=answer['frame'], note=answer['note'])
+                if answer['done']:
+                    self._cancel()
+            except (OSError, ValueError, TypeError, RuntimeError) as exc:
+                self._cancel()
+                live.call('failed', frame=live.frame, note=str(exc))
+            return
         if not self.job:
             return
         _, answers, frame = self.job
@@ -104,24 +138,54 @@ class Desk:
         except (ValueError, TypeError) as exc:
             self.live.call('failed', frame=frame, note=str(exc))
 
-    def call(self, data):
+    def call(self, data, *, binary=False):
         if not isinstance(data, dict) or data.get('op') not in (
-                'state','say','demo','start','next','pause','resume','accept','discard','undo','redo','reload'):
+                'state','say','demo','replay','start','next','pause','resume','accept','discard','undo','redo','reload'):
             raise ValueError('invalid desk operation')
         with self.lock:
             live = self.live
-            live.call(**data)
-            if data['op'] in ('say','discard','reload'):
+            # An opt-in next pull carries the identity of the displayed base.
+            # Every other request, including resync and pause, gets a full image.
+            data = dict(data)
+            region = data.pop('region', False)
+            if type(region) is not bool or (region and data['op'] != 'next'):
+                raise ValueError('region is only available on next')
+            # The next pull acknowledges that the client displayed the last
+            # completed batch. Only then send that actual image to the painter.
+            observe = data['op'] == 'next' and self.stream and live.phase == 'ready'
+            if observe:
+                live.call(**{**data, 'op':'observe'})
+                self._ask()
+            else:
+                live.call(**data)
+            if data['op'] in ('say','discard','reload','accept') or (
+                    data['op'] == 'pause' and live.phase == 'ready'):
                 self._cancel()
             if data['op'] == 'say':
                 self._ask()
             if data['op'] == 'state':
                 self._poll()
-            if self.last is not live.visible:
-                image = _png(live.visible.rgb, live.visible.canvas.pixels)
-                self.png = b64encode(image).decode('ascii')
-                self.last = live.visible
-            return dict(**live.state(), agent=bool(self.painter), png=self.png)
+            rect = None
+            if region and not observe and live.patch is not None:
+                left, top, width, height, pixels = live.patch
+                rect = [left, top, width, height]
+                png = None if binary else b64encode(_png(pixels, (width, height))).decode('ascii')
+                self.last = None
+            else:
+                if self.last is not live.visible:
+                    image = _png(live.visible.rgb, live.visible.canvas.pixels)
+                    self.png = b64encode(image).decode('ascii')
+                    self.last = live.visible
+                png = self.png
+            state = live.state()
+            if self.stream and state['phase'] == 'ready':
+                state['phase'] = 'playing'
+            result = dict(**state, agent=bool(self.painter or self.stream_path),
+                          streaming=bool(self.stream_path), png=png, region=rect)
+            if binary and rect:
+                # One JSON header line followed by tightly packed RGB8.
+                return json.dumps(result, ensure_ascii=False).encode('utf8') + b'\n' + pixels
+            return result
 
 
 class _Handler(BaseHTTPRequestHandler):
@@ -129,10 +193,13 @@ class _Handler(BaseHTTPRequestHandler):
         pass  # Do not log local prompts, paths or session URLs.
 
     def _send(self, status, obj):
-        page = isinstance(obj, bytes)
-        body = obj if page else json.dumps(obj, ensure_ascii=False).encode('utf8')
+        raw = isinstance(obj, bytes)
+        body = obj if raw else json.dumps(obj, ensure_ascii=False).encode('utf8')
         self.send_response(status)
-        self.send_header('Content-Type', ('text/html' if page else 'application/json')+'; charset=utf-8')
+        mime = 'application/json; charset=utf-8'
+        if raw:
+            mime = 'text/html; charset=utf-8' if self.command == 'GET' else 'application/octet-stream'
+        self.send_header('Content-Type', mime)
         self.send_header('Content-Length', str(len(body)))
         self.send_header('Cache-Control', 'no-store')
         self.send_header('Content-Security-Policy', "default-src 'none'; img-src data:; connect-src 'self'; "
@@ -161,16 +228,17 @@ class _Handler(BaseHTTPRequestHandler):
             if not 0 < size <= 8 << 20:
                 raise ValueError('expected up to 8 MiB JSON')
             data = json.loads(self.rfile.read(size).decode('utf8'))
-            result = srv.desk.call(data)
+            result = srv.desk.call(data, binary=self.headers.get('Accept') == 'application/octet-stream')
         except (ValueError, TypeError, OSError, sqlite3.Error, RuntimeError) as exc:
             return self._send(409 if isinstance(exc, Conflict) else 400,
                               dict(error=type(exc).__name__, message=str(exc)))
         self._send(200, result)
 
 
-def serve(path, *, painter=None, batch=1, browser=True):
+def serve(path, *, painter=None, stream_painter=None, batch=1, continuous=True, browser=True):
     page = files('tinghua').joinpath('desk.html').read_text('utf8')
-    with closing(Desk(path, painter=painter, batch=batch)) as desk:
+    with closing(Desk(path, painter=painter, stream_painter=stream_painter,
+                      batch=batch, continuous=continuous)) as desk:
         with ThreadingHTTPServer(('127.0.0.1', 0), _Handler) as server:
             server.host = '127.0.0.1:'+str(server.server_port)
             server.token = secrets.token_urlsafe(32)

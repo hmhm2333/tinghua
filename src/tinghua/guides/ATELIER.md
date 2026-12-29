@@ -20,7 +20,7 @@ preview、save、export 均要求新路径。试画时按版本命名。preview 
 
 ## 画布与一笔
 
-- 构造 `Painting(material, width, height)`。宽高是整数设计单位，各至少 64，输出宽高各乘 2。输出单边至多 32768 像素、总像素至多 33554432。纸内坐标从左上向右、向下，横纵幅任意。双面压印单独限定。材料版需要 Windows、NVIDIA OpenCL，以及 NumPy、OpenCV、SciPy。未加载驱动时可以用 tinghua.saved.raster(path) 读取已存图像。其他普通操作稿的分辨率与 CPU 路径仍独立可用。
+- 构造 `Painting(material, width, height)`。宽高是整数设计单位，各至少 64，输出宽高各乘 2。输出单边至多 32768 像素、总像素至多 33554432。纸内坐标从左上向右、向下，横纵幅任意。双面压印单独限定。材料版需要 Windows NVIDIA OpenCL（或待真机验证的 macOS Metal），以及 NumPy、OpenCV、SciPy。未加载驱动时可以用 tinghua.saved.raster(path) 读取已存图像。其他普通操作稿的分辨率与 CPU 路径仍独立可用。
 - `key = p.stroke(brush, color, xy, w, p, depth=1., mode="opaque", id=None, owner="hand", seed=None, pen="ink", **options)` 追加一笔，返回笔号。xy 为 [x0,y0,x1,y1,…]，2 到 32 个控制点，点距至少 0.5。半宽 w 在 0.1–14 之间，压力 p 在 0.015–1 之间，分别传单值或 1–32 个数，随笔路进度插值。笔头还会扩锋。颜色用 "#rrggbb"，不加透明度通道。depth 大于 0 且不超过 100，调整载色浓度，非透明度。部分工具有专属参数和曲线要求，见各页。数值用 Python 内建 int、float，序列用列表。id、owner、seed 为 1–64 字符的文字、数字、点、短横线或下划线。id 在一幅作品中唯一。默认依次编号，seed 默认同 id，改名保留 seed 可保留采样。落笔和材料校验分别发生在追加、渲染时。
 - 普通色样使用线性反射率反推三通道吸收与散射，是屏幕色近似。允许直接传入 `tinghua.atelier.pigment.Pigment(k, s)`，两项各有三个非负系数。也可用同模块的 `mix([颜料一, 颜料二], [2,1])` 配色。opaque 按覆盖上色，glaze 在当前底色上叠膜，两者都受纸与笔影响。油画只接受 opaque。重复加深和改第一笔会产生不同结果。
 

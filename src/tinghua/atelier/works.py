@@ -1,12 +1,14 @@
 """Explicit physical media and versioned replay. No studio code or paths are read from a work."""
 import importlib
-import os
+import sys
+from ..platform_backend import require_atelier, use_metal
 from ..model import Canvas, name
 
 # Recipe, physical family (for Canvas), original design and runtime module.
 # Projection and sampling are part of the original recipe.
 STUDIOS = {
     'ink': (6, 'xuan', 1920, 1080, 'ink'),
+    'wash-ink': (21, 'xuan', 640, 360, 'wash'),
     'graphite': (20, 'graphite', 720, 960, 'graphite'),
     'wax': (8, 'plain', 1600, 900, 'wax'),
     'pastel': (9, 'plain', 1600, 900, 'pastel'),
@@ -43,10 +45,7 @@ def canvas_for(studio, width=None, height=None):
 
 
 def _runtime(studio):
-    if os.environ.get('TINGHUA_DEVICE', 'auto') not in ('auto', 'gpu'):
-        raise ValueError('material needs OpenCL GPU, use stored image for read-only viewing')
-    if os.name != 'nt':
-        raise RuntimeError('this historical OpenCL implementation requires Windows')
+    require_atelier()
     return importlib.import_module('.' + STUDIOS[studio][-1], __package__)
 
 
@@ -54,7 +53,9 @@ def describe(studio, canvas, recipe):
     return dict(studio=studio, recipe=recipe, design=[canvas.width, canvas.height],
                 pixels=list(canvas.pixels), source_design=[960,720] if recipe == 7
                 else [canvas.width,canvas.height], rotation=90 if recipe == 7 else 0,
-                operation='contact', required_device='Windows NVIDIA OpenCL')
+                operation='contact', required_device=(
+                    'macOS Metal (experimental) or OpenCL GPU' if sys.platform == 'darwin'
+                    else 'Windows NVIDIA OpenCL'))
 
 
 def evaluate(actions, canvas, recipe):
@@ -90,4 +91,5 @@ def evaluate(actions, canvas, recipe):
         raise RuntimeError(f'optional studio dependency unavailable: {exc}') from exc
     if tuple(info['pixels']) != canvas.pixels or len(rgb) != 3*canvas.pixels[0]*canvas.pixels[1]:
         raise ValueError('unexpected historical output size')
-    return rgb, {**info, **describe(studio, canvas, recipe), 'backend':'mixed','contact':'gpu'}, []
+    return rgb, {**info, **describe(studio, canvas, recipe), 'backend':'mixed','contact':'gpu',
+                 'api': 'Metal' if use_metal() else 'OpenCL'}, []

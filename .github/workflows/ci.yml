@@ -46,6 +46,9 @@ jobs:
               return json.loads(subprocess.check_output(args))
 
           print(read(cli, 'device'), flush=True)
+          support = read(cli, 'device', '--capabilities')
+          assert support['verification'] == 'device-selection-only'
+          assert support['ordinary']['backend'] in ('cpu', 'opencl', 'metal')
           schema = read(cli, 'agent', '--schema')
           assert schema['protocol'] == 'tinghua/1'
           assert 'accept' not in {tool['name'] for tool in schema['tools']}
@@ -57,7 +60,7 @@ jobs:
           assert Path('flower.png').read_bytes().startswith(b'\x89PNG\r\n\x1a\n')
           catalog = read(cli, 'studies')
           assert not catalog['studies'] and len(catalog['brushes']) == 6
-          assert len(catalog['materials']) == 14
+          assert len(catalog['materials']) == 15 and 'wash-ink' in catalog['materials']
           assert len(catalog['palettes']) == 7
           assert read(cli, 'work', '--schema')['protocol'] == 'tinghua/2'
           assert read(cli, 'review', 'flower.th', 'mirror.png', '--mirror')['readonly']

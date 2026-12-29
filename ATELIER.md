@@ -1,8 +1,8 @@
 # 从空白纸作画
 
-[English quick start](src/tinghua/guides/START.md) · [14 种画材小样](src/tinghua/guides/SAMPLES.md) · [梵高式走势](src/tinghua/guides/VANGOGH.md) · [莫奈式外光](src/tinghua/guides/MONET.md) · [宣纸淡墨](src/tinghua/guides/INK_STUDY.md) · [绢本勾染](src/tinghua/guides/SILK_STUDY.md)
+[English quick start](src/tinghua/guides/START.md) · [15 种画材小样](src/tinghua/guides/SAMPLES.md) · [梵高式走势](src/tinghua/guides/VANGOGH.md) · [莫奈式外光](src/tinghua/guides/MONET.md) · [宣纸淡墨](src/tinghua/guides/INK_STUDY.md) · [绢本勾染](src/tinghua/guides/SILK_STUDY.md)
 
-安装后运行 `tinghua guide` 查看起稿、预览、保存和改笔的方法。运行 `tinghua guide ink`、`tinghua guide silk` 或 `tinghua guide wax` 查看各材料笔头与用法。无需联网或下载画谱。
+安装后运行 `tinghua guide` 查看起稿、预览、保存和改笔的方法。运行 `tinghua guide ink`、`tinghua guide wash-ink`、`tinghua guide silk` 或 `tinghua guide wax` 查看各材料笔头与用法。无需联网或下载画谱。
 
 [看稿、试笔与交接](src/tinghua/guides/PRACTICE.md) · [石墨人物](src/tinghua/guides/GRAPHITE_STUDY.md) · [维亚尔室内](src/tinghua/guides/VUILLARD.md) · [岭南没骨](src/tinghua/guides/LINGNAN.md)
 

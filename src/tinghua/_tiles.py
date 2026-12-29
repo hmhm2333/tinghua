@@ -30,7 +30,7 @@ def _bins(layout, box):
 
 
 def paint(engine, paper, items, canvas, box):
-    from .brush import _path, _grain, _DECODE
+    from .brush import _stroke_path, _grain, _DECODE
     l,t,r,b = box
     grain = None
 
@@ -81,7 +81,7 @@ def paint(engine, paper, items, canvas, box):
     for s in items:
         if not s.opacity:
             continue
-        path = _path(s.mark,canvas)
+        path = _stroke_path(s,canvas)
         paths.append(np.stack((path[:-1],path[1:]),axis=1))
         rgb = (255,255,255) if s.mark.pen=='lift' else s.rgb
         colors.append((*rgb,{'side':1,'dry':2}.get(s.mark.pen,0)))

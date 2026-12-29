@@ -20,10 +20,10 @@ def scalar(x):
 
 
 def stroke_of(a, canvas):
-    fields = a.keys() - {'kind','tool','rgb','opacity','angle','charge','mode','second','ratio','depth','within'}
+    fields = a.keys() - {'kind','tool','rgb','opacity','angle','charge','until','mode','second','ratio','depth','within'}
     try:
         s = Stroke(canvas.mark(**{k:a[k] for k in fields}), a['rgb'], a.get('opacity',1),
-                   a.get('charge'), a.get('angle',()))
+                   a.get('charge'), a.get('angle',()), a.get('until'))
     except (KeyError, TypeError) as exc:
         raise ValueError('invalid paint action') from exc
     _validate_paint(s,canvas)
@@ -135,10 +135,12 @@ def evaluate(actions,canvas,recipe,tick):
         issues.extend(errors)
     pairs, conflicts = resolve(actions,canvas,recipe,tick)
     if recipe==1 or canvas.paper=='plain':
-        from ._opencl import select
+        from ._opencl import select, select_plain
         rgb = render((s for _,s in pairs),canvas)
-        gpu, reason = select()
+        gpu, reason = select_plain() if canvas.paper == 'plain' else select()
         info = dict(backend='gpu' if gpu else 'cpu',reason=reason,recipe=recipe)
+        if getattr(gpu, 'backend', None) == 'metal':
+            info.update(backend='mixed', api='Metal', contact='cpu', composition='gpu', device=gpu.name)
         if recipe==1 and canvas.paper!='plain' and gpu:
             info.update(backend='mixed',contact='gpu',medium='cpu')
     else:

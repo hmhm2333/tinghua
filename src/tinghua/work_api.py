@@ -49,8 +49,10 @@ def edit(actions, edits):
 
 
 def schema():
-    return dict(protocol=PROTOCOL, operations=['index','actions','view','preview','accept'],
-                proposal='current plus actions (full list) or edits (id with edit/add/delete fields)',
+    return dict(protocol=PROTOCOL, operations=['index','actions','view','observe','preview','accept'],
+                proposal=('current plus actions (full list) or edits (list of objects with id and op, '
+                          'default edit). Use {"op":"delete","id":"arc"} to remove a stroke. '
+                          'Use op=add with a complete action and exactly one of top=true, before or after.'),
                 fields=['tick','intent','protect','once','update','release'],
                 accept='repeat proposal with confirm, optional operation id and host --allow-accept',
                 controls='host --controls for guard changes, --only ID for source scope')
@@ -87,6 +89,9 @@ def call(path,request,*,allow_accept=False,controls=False,only=None,output=None)
         if snap!=w.snapshot:
             result.pop('info')
         return result
+    if op=='observe' and q.keys() <= {'box', 'points', 'limit'}:
+        from .observe import observe
+        return dict(protocol=PROTOCOL, **observe(w, output=output, **q))
     if op=='view' and q.keys() <= {'box'}:
         return dict(**summary(),view=_view(w,q.get('box'),output is None,output))
     if op not in ('preview','accept'):

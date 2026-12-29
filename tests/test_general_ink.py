@@ -68,7 +68,7 @@ class InkReplay(unittest.TestCase):
         for changes in (dict(xy=[1, 1, 65, 70]), dict(xy=[0, 1, 64, 81]),
                         dict(xy=[0, 0, 1, 1, 2]), dict(xy=[3, 3, 3.49, 3]),
                         dict(w=[14.1]), dict(p=[.014]), dict(pen='lift'),
-                        dict(brush='wash'), dict(params={'water': 1}),
+                        dict(brush='wash'), dict(params={'water': 1.01}), dict(params={'unknown': 1}),
                         dict(load=dict(line()['load'], depth=0))):
             with self.subTest(changes=changes), self.assertRaises(ValueError):
                 render([line(**changes)], width=64, height=80)

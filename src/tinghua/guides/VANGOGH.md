@@ -1,5 +1,7 @@
 # 梵高式户外油彩 · 哪一片颜色在用力
 
+`tinghua guide vangogh --export direction --code` 给出宽刷、转折和挑脊的局部笔迹。画者决定是否停在较薄的一层。
+
 眯眼看一段斜坡。土色顺坡往上走，到了坡肩，草色是跟着翻过去，还是往下压？先用宽笔画出这两股劲。若暂时拿掉最亮的短笔，坡还立得住吗？
 
 ```text
@@ -28,4 +30,4 @@ p.preview("v-one.png")
 
 和 `v.png` 比较，只有一段黄脊时，哪里先吸引你？也可以停在无刀版。三个单笔共用 `(p, c, xy, w)`，返回笔号。`xy` 依次写画内的 x、y，`w` 是计入笔头倍率的近似半宽，按设计单位计。可另给沿途的压力 `pressure`、用色量 `depth`、新增膏高 `thickness` 和压低旧膏的比例 `wipe`。
 
-`swatch()` 只建一张可改的 `wet-oil` 试纸。出图需 Windows、NVIDIA OpenCL 和 atelier 依赖，每次用新文件名。更多材料参数见 `tinghua guide wet-oil`。
+`swatch()` 只建一张可改的 `wet-oil` 试纸。出图需 Windows NVIDIA OpenCL（或待真机验证的 macOS Metal）和 atelier 依赖，每次用新文件名。更多材料参数见 `tinghua guide wet-oil`。

@@ -1,7 +1,6 @@
 """Two registered fronts. One press shares integer contacts before either film is drawn."""
 from __future__ import annotations
 
-import os
 
 import numpy as np
 
@@ -53,7 +52,7 @@ def _load(raw):
 
 
 def _plan(rows):
-    from ..base import Touch, _TOOLS
+    from ..base import Touch, _TOOLS, cutoff
     seen = set()
     actions = []
     event = None
@@ -81,6 +80,10 @@ def _plan(rows):
         data = row.copy()
         try:
             face = data.pop('face')
+            params = data.pop('params', {})
+            if type(params) is not dict or params.keys() - {'until'}:
+                raise ValueError('invalid transfer parameters')
+            until = cutoff(params.copy())
             seed = name(data.pop('seed', key))
             load = _load(data.pop('load'))
             mark = Mark(**data)
@@ -88,14 +91,14 @@ def _plan(rows):
             raise ValueError("invalid transfer stroke or paint") from exc
         if face not in _FACES or mark.pen == 'lift' or mark.pen not in _TOOLS:
             raise ValueError("expected a supported colour stroke on left or right")
-        touch = Touch(mark.id, mark.owner, mark.xy, mark.w, mark.p, mark.pen, seed, mark.pen, {})
+        touch = Touch(mark.id, mark.owner, mark.xy, mark.w, mark.p, mark.pen, seed, mark.pen, {}, until)
         actions.append((face, touch, load))
     return actions, event
 
 
 def _sheet():
-    if os.getenv('TINGHUA_DEVICE', 'auto') not in ('auto', 'gpu'):
-        raise ValueError("transfer requires OpenCL GPU")
+    from ...platform_backend import require_atelier
+    require_atelier()
     from ..base import _paper
     sheet, _ = _paper(WIDTH, HEIGHT)
     return sheet.Graphite()
@@ -109,16 +112,19 @@ def _stock(sheet):
     return decode_rgb(palette[sheet.photo(sheet.blank())]).astype(np.float32)
 
 
-def _paint(image, q, load):
+def _paint(image, q, load, *, commit=True):
     y = np.flatnonzero(q.any(axis=1))
     if not y.size:
-        return
+        return np.s_[0:1, 0:1], image[:1, :1]
     x = np.flatnonzero(q.any(axis=0))
     box = np.s_[y[0]:y[-1]+1, x[0]:x[-1]+1]
     amount = q[box].astype(np.float64) * (load.depth / 65536.)
     if load.mode != 'glaze':
         amount = -np.expm1(-amount)
-    image[box] = apply(image[box], load.pigment, amount, load.mode)
+    patch = apply(image[box], load.pigment, amount, load.mode)
+    if commit:
+        image[box] = patch
+    return box, patch
 
 
 def _sample(sheet, mark, ratio):
@@ -148,29 +154,38 @@ def contacts(rows):
         sheet.close()
 
 
+def _images(sheet):
+    stock = _stock(sheet)
+    return {'left': stock, 'right': stock.copy()}
+
+
+def _imprint(sheet, actions, event):
+    images = _images(sheet)
+    wet = set(event['strokes']) if event else set()
+    total = kept = sent = 0
+    for face, mark, load in actions:
+        ratio = event['ratio'] if mark.id in wet else None
+        raw, local, received = _sample(sheet, mark, ratio)
+        _paint(images[face], local, load)
+        if received is not None:
+            _paint(images[event['target']], received, load)
+            total += int(raw.sum(dtype=np.int64))
+            kept += int(local.sum(dtype=np.int64))
+            sent += int(received.sum(dtype=np.int64))
+    info = dict(backend='mixed', contact='gpu', device=sheet.device,
+                pixels=[4*WIDTH, 2*HEIGHT], faces=list(_FACES), wet=len(wet),
+                original=total, kept=kept, transferred=sent)
+    if event:
+        info.update(donor=event['donor'], target=event['target'], ratio=event['ratio'])
+    return images, info
+
+
 def render(rows):
     """Replay complete history. Return RGB8 left | right and serializable allocation totals."""
     actions, event = _plan(rows)
-    wet = set(event['strokes']) if event else set()
     sheet = _sheet()
     try:
-        stock = _stock(sheet)
-        images = {'left': stock, 'right': stock.copy()}
-        total = kept = sent = 0
-        for face, mark, load in actions:
-            ratio = event['ratio'] if mark.id in wet else None
-            raw, local, received = _sample(sheet, mark, ratio)
-            _paint(images[face], local, load)
-            if received is not None:
-                _paint(images[event['target']], received, load)
-                total += int(raw.sum(dtype=np.int64))
-                kept += int(local.sum(dtype=np.int64))
-                sent += int(received.sum(dtype=np.int64))
-        info = dict(backend='mixed', contact='gpu', device=sheet.device,
-                    pixels=[4*WIDTH, 2*HEIGHT], faces=list(_FACES), wet=len(wet),
-                    original=total, kept=kept, transferred=sent)
-        if event:
-            info.update(donor=event['donor'], target=event['target'], ratio=event['ratio'])
+        images, info = _imprint(sheet, actions, event)
         rgb = np.concatenate([encode_rgb(images[f]) for f in _FACES], axis=1)
         return rgb.tobytes(), info
     finally:

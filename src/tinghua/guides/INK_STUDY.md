@@ -1,6 +1,10 @@
 # 宣纸 · 墨淡下去，笔腰还能撑开吗？
 
-`tinghua guide ink-study` 读本页，`tinghua swatch ink i.png` 生成宽叶试纸。试纸和下面的例子需要 Windows、NVIDIA OpenCL 和 atelier 依赖，每次换新文件名。
+`tinghua guide ink-study --export wash --code` 可在同一路径比较载量与提按，再试相交的下一笔。淡不必等同于窄。
+
+如果扫笔与偏锋需要一起改弧度，另读 `tinghua guide passes`。
+
+`tinghua guide ink-study` 读本页，`tinghua swatch ink i.png` 生成宽叶试纸。试纸和下面的例子需要 Windows NVIDIA OpenCL（或待真机验证的 macOS Metal）和 atelier 依赖，每次换新文件名。
 
 先遮住叶尖和叶根，只看中段有没有铺开。左边的墨很实，中间的墨透出纸纹。两笔的半宽和提按相同，载色 `depth` 从 `1.6` 减到 `.48`。右边沿着淡墨擦入一小段深色，把根部接住。若一眼先看到黑杠，缩短这段，或停在中栏。
 

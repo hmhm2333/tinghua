@@ -1,9 +1,12 @@
 """Flat hog brush, GPU wet knife and the earlier CPU-lit knife."""
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 from tinghua.atelier import opencl
 from tinghua.atelier.base import run
+from ..pigment import encode_rgb
+from .pull import _prefix
 
 _FLAT = {'横': 7, '厚': 2, '折': 1}
 _KNIFE = {'铺': 9, '膏': 5, '铲': 2, '挑': 1}
@@ -37,7 +40,7 @@ def _install(sheet, glaze, variant, initial):
             kernels = ('stock', 'empty', 'deposit')
             if variant == 'wet-oil' and not initial:
                 source += b'\n' + (here/'wet.cl').read_bytes()
-                kernels += ('begin_sheet', 'carry', 'raking')
+                kernels += ('begin_sheet', 'carry', 'raking', 'save_region', 'read_region')
             opencl.Program.__init__(self, source, kernels)
 
     native = sheet._contact
@@ -100,19 +103,36 @@ def _surface(sheet, renderer):
     renderer._sheet.blank = blank
 
 
+def _initial(variant, rows):
+    return variant == 'wet-oil' and any(
+        isinstance(row.get('params'), dict) and row['params'].get('relief') is True
+        for row in rows)
+
+
 def _setup(variant, initial=False):
     if variant not in _TINT:
         raise ValueError('unknown oil variant')
-    allowed = {'impasto': set(), 'wet-oil': {'smooth', 'wipe', 'thickness'},
-               'relief-oil': {'wipe'}}[variant]
+    allowed = {'impasto': {'until'}, 'wet-oil': {'smooth', 'wipe', 'thickness', 'until'},
+               'relief-oil': {'wipe', 'until'}}[variant]
 
     if initial:
-        allowed = {'smooth', 'relief', 'pre_wipe', 'wipe'}
+        allowed = {'smooth', 'relief', 'pre_wipe', 'wipe', 'until'}
 
     def setup(sheet, glaze):
         _install(sheet, glaze, variant, initial)
+        touch, bounds = sheet._contact, sheet._bounds
+
+        def sampled(mark):
+            contact = touch(mark)
+            if len(contact[0]) > sheet._CAPACITY:
+                raise ValueError('contact exceeds GPU capacity')
+            return _prefix(contact, mark.params.get('until', 1))
+
+        sheet._contact = sampled
 
         class Ground(glaze.ColourRenderer):
+            sample = staticmethod(sampled)
+
             def __init__(self, loads):
                 super().__init__(loads)
                 try:
@@ -126,12 +146,17 @@ def _setup(variant, initial=False):
             def _start(self, loads):
                 pass
 
-            def draw(self, marks):
+            def add_loads(self, loads):
+                self._loads.update(loads)
+
+            def check(self, marks):
                 for m in marks:
                     if self._loads[m.owner].mode != 'opaque' or m.pen != 'ink':
                         raise ValueError('expected opaque oil and ink contact')
                     p = m.params
                     if (p.keys() - allowed or type(p.get('smooth', False)) is not bool
+                            or ('until' in p and (type(p['until']) is not float
+                                                  or not 0 < p['until'] < 1))
                             or p.get('relief', False) is not initial
                             or type(p.get('pre_wipe', 0)) not in (float, int)
                             or not 0 <= p.get('pre_wipe', 0) <= 1
@@ -140,7 +165,41 @@ def _setup(variant, initial=False):
                             or type(p.get('thickness', 1)) not in (float, int)
                             or not 0 < p.get('thickness', 1) <= 2147483):
                         raise ValueError('invalid oil parameters')
+
+            def draw(self, marks):
+                self.check(marks)
                 return super().draw(marks)
+
+            def start_player(self, marks):
+                self.check(marks)
+                self.paint = self._base.copy()
+                # Graphite.apply normally samples on demand. The player already
+                # sampled this stroke, and passes just its travelled segments.
+                sheet._contact = lambda mark: mark.contact
+
+            def deposit(self, mark, contact):
+                self._contact(self.paint, SimpleNamespace(**vars(mark), contact=contact))
+
+            def trial_state(self, mark):
+                return 0, (self.paint,)
+
+            def advance(self, mark, contact, fraction):
+                contact = _prefix(contact, fraction)
+                # Use the untracked bounds: blank() still needs the previous
+                # scratch rectangle. Include the knife's projected shadow.
+                y, x = bounds(*contact[:2])
+                halo, layers = self.trial_state(mark)
+                left, top = max(0, int(x.start)-halo), max(0, int(y.start)-halo)
+                box = np.s_[top:y.stop+halo, left:x.stop+halo]
+                saved = [layer[box].copy() for layer in layers] if fraction < 1 else []
+                try:
+                    self.deposit(mark, contact)
+                    rgb = encode_rgb(self.paint[box])
+                    h, w = rgb.shape[:2]
+                    return left, top, w, h, rgb.tobytes()
+                finally:
+                    for layer, before in zip(layers, saved):
+                        layer[box] = before
 
         if variant == 'impasto':
             return Ground
@@ -154,9 +213,7 @@ def _setup(variant, initial=False):
 
 def render(rows, variant, *, width=1600, height=900):
     rows = list(rows)
-    initial = variant == 'wet-oil' and any(
-        isinstance(row.get('params'), dict) and row['params'].get('relief') is True
-        for row in rows)
+    initial = _initial(variant, rows)
     if type(width) is not int or type(height) is not int or min(width, height) < 64:
         raise ValueError("design width and height must be integers of at least 64")
     return run(rows, width, height, _setup(variant, initial))

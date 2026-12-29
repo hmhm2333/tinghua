@@ -66,15 +66,24 @@ def split_ink(xy, w, box, sl, d):
     return np.clip(.54+10*exposed+.22*d, .025, 1.32)
 
 
-def modulate(q, box, k, xy, w, absorb, ridges, water):
-    """Update a local Q16 rectangle and the corresponding full-sheet wetness."""
-    if k == '勾':
+def modulate(q, box, k, xy, w, absorb, ridges, water, *, moisture=None):
+    """Shape a Q16 contact and update wetness, independently of pigment depth.
+
+    None retains the historical brush rules. Explicit 0..1 controls fresh
+    water on every brush, including a dry tip meeting an already wet sheet.
+    """
+    if moisture is None and k == '勾':
         return
     x, y, w0, h0 = cv2.boundingRect(cv2.compare(q, 0, cv2.CMP_GT))
     if not w0:
         return
-    wet = WATER[k]
-    r = min(wet*1.35, .24*w.max())
+    if moisture is None:
+        wet = WATER[k]
+        r = min(wet*1.35, .24*w.max())
+    else:
+        # Scale after the nib-width cap so thin contacts also change width.
+        wet = WATER.get(k) or WATER['扫']
+        r = moisture * max(1.4, min(wet*1.35, .24*w.max()))
     rim = int(3*r+4)
     sl = np.s_[max(0, y-rim):y+h0+rim, max(0, x-rim):x+w0+rim]
     a = q[sl]
@@ -92,7 +101,11 @@ def modulate(q, box, k, xy, w, absorb, ridges, water):
             amount *= np.clip(.985+.051*d+.25*(pool-light)+.085*(f-1), .7, 1.27)
         if k == '写':
             amount *= np.clip(.86+.21*d, .21, 1.36)*.72
-        if k in '泼破扫':
+        if moisture is not None:
+            amount = m0 + (amount-m0)*(moisture + (1.-moisture)*paper)
+            # Fill only the remaining capacity. No drying at the box edges.
+            paper += (1.-paper)*np.minimum(1., pool*.45)*moisture
+        elif k in '泼破扫':
             paper[:] = np.minimum(1., paper*.88+pool*.45)
     else:
         amount = (.31*m0+.69*cv2.GaussianBlur(m0, (0, 0), 1.17))*np.clip(1.+d*.28, .12, 1.6)

@@ -76,14 +76,14 @@ def _read(db, identity, snapshot):
     if set(data) != {'document', 'paper', 'snapshot', 'parent', 'strokes', 'tiles'}:
         raise ValueError('invalid CPU manifest')
     strokes = []
+    extra = {'until'} if canvas.paper == 'plain' else {'charge', 'angle'}
     for ref in data['strokes']:
         raw = reader.json('stroke', ref)
         if not isinstance(raw, dict) or 'load' not in raw or 'texture' in raw:
             raise ValueError('invalid CPU stroke')
         load = reader.json('load', raw.pop('load'))
         if (not isinstance(load, dict) or not {'rgb', 'opacity'} <= load.keys()
-                or load.keys() - {'rgb', 'opacity', 'charge', 'angle'}
-                or (canvas.paper == 'plain' and len(load) != 2)):
+                or load.keys() - {'rgb', 'opacity'} - extra):
             raise ValueError('invalid CPU paint')
         try:
             strokes.append(Stroke(canvas.mark(**raw), **load))
@@ -117,7 +117,7 @@ class Comparison:
         h.update(store.encode(self.local.canvas.info()))
         old_format = self.local.canvas.paper == 'plain'
         for s in self.local.strokes:
-            data = [s.mark.data(), s.rgb, s.opacity] if old_format else s.score()
+            data = [s.mark.data(), s.rgb, s.opacity] if old_format and s.until is None else s.score()
             h.update(store.encode(data))
         return h.hexdigest()
 
