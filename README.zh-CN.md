@@ -1,12 +1,14 @@
 # 听画 · Tinghua
 
-**0.3.0a8 · [GitHub 预发布版](https://github.com/hmhm2333/tinghua/releases/tag/v0.3.0-alpha.8)** · [临时笔法与试画](src/tinghua/guides/STUDIO.md) · [按问题找画法](src/tinghua/guides/PRACTICE.md) · [试画材](src/tinghua/guides/SAMPLES.md) · [从空纸作画](ATELIER.md) · [操作稿](ACTION_WORK.md)
+**0.3.0a9 · [GitHub 预发布版](https://github.com/hmhm2333/tinghua/releases/tag/v0.3.0-alpha.9)** · [临时笔法与试画](src/tinghua/guides/STUDIO.md) · [按问题找画法](src/tinghua/guides/PRACTICE.md) · [试画材](src/tinghua/guides/SAMPLES.md) · [从空纸作画](ATELIER.md) · [操作稿](ACTION_WORK.md)
 
 **让 Agent 使用听画**　先运行 `tinghua skill`。需要独立技能目录时，用 `tinghua skill --export ./skills/tinghua` 导出同一份 [SKILL.md](src/tinghua/SKILL.md)。请按宿主约定选择新目录，不会覆盖已有 Skill 或自动修改宿主设置。安装引擎后可直接用 `from tinghua.frames import redraw` 做逐帧重绘与复验。
 
+**给 Agent 一张画临摹**　让实际落笔的 Agent 打开原图。保存中稿后，运行 `tinghua review draft.th check.png`，打开 PNG 与原图对照。保留中稿，再在副本上修改。[看稿与接画](AGENT_GUIDE.md#临摹和看稿)里有两稿并排查看的方法。升级后，若宿主仍在使用以前导出的 Skill，请同步更新那份副本。
+
 [English](README.md) · [Agent 第一笔](AGENT_GUIDE.md) · [笔刷与画法](examples/README.zh-CN.md) · [文件格式与协议](FORMAT.md)
 
-**创作入口**　`tinghua guide practice` 可以只给画者一页观察。`tinghua guide vuillard --export reading --code` 另附可改的局部笔迹。需要人类原作时，另下载并解压[同版本原作包](https://github.com/hmhm2333/tinghua/releases/tag/v0.3.0-alpha.8)，追加 `--references references`。产品示例与接画演示不随导读交给画者。
+**创作入口**　`tinghua guide practice` 可以只给画者一页观察。`tinghua guide vuillard --export reading --code` 另附可改的局部笔迹。需要人类原作时，另下载并解压[同版本原作包](https://github.com/hmhm2333/tinghua/releases/tag/v0.3.0-alpha.9)，追加 `--references references`。产品示例与接画演示不随导读交给画者。
 
 想把几次落色沿同一路径调整，读 `tinghua guide passes`。想控制提按与顿挫，读 `tinghua guide pace`。相邻画之间想保留局部笔性，读 `tinghua guide continuity`。加 `--export study --code` 可以只带走这一页和可改源码。三项都不附图版。
 
@@ -29,21 +31,21 @@
 ```sh
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install ./tinghua_engine-0.3.0a8-py3-none-any.whl
+python -m pip install ./tinghua_engine-0.3.0a9-py3-none-any.whl
 tinghua device --capabilities
 tinghua demo flowers.th
 tinghua desk flowers.th
 ```
 
-按 Ctrl+C 关闭画台。要试工作室画材，在同一环境运行 `python -m pip install "./tinghua_engine-0.3.0a8-py3-none-any.whl[atelier]"`，再按下方的 [Metal 验收说明](examples/METAL.md) 实测。只用 CPU 画普通纸时，可先运行 `export TINGHUA_DEVICE=cpu`。
+按 Ctrl+C 关闭画台。要试工作室画材，在同一环境运行 `python -m pip install "./tinghua_engine-0.3.0a9-py3-none-any.whl[atelier]"`，再按下方的 [Metal 验收说明](examples/METAL.md) 实测。只用 CPU 画普通纸时，可先运行 `export TINGHUA_DEVICE=cpu`。
 
 **Windows**　在 Windows 上准备 Python 3.12 和 PowerShell 7.4+。选下面一种方式，在同一个窗口继续。命令报错时先停下排查。
 
-**使用 wheel。** 从 [GitHub Releases](https://github.com/hmhm2333/tinghua/releases/tag/v0.3.0-alpha.8) 下载 `tinghua_engine-0.3.0a8-py3-none-any.whl` 到空目录，在该目录执行以下命令。需要 uv 和可用的 NumPy 2.x 缓存或网络连接。只有 wheel 也能画。要离线查阅中文说明、示例和协议，请一起下载并解开同版本源码包。
+**使用 wheel。** 从 [GitHub Releases](https://github.com/hmhm2333/tinghua/releases/tag/v0.3.0-alpha.9) 下载 `tinghua_engine-0.3.0a9-py3-none-any.whl` 到空目录，在该目录执行以下命令。需要 uv 和可用的 NumPy 2.x 缓存或网络连接。只有 wheel 也能画。要离线查阅中文说明、示例和协议，请一起下载并解开同版本源码包。
 
 ```powershell
 python -m venv --without-pip .venv
-uv pip install --python .venv/Scripts/python.exe .\tinghua_engine-0.3.0a8-py3-none-any.whl
+uv pip install --python .venv/Scripts/python.exe .\tinghua_engine-0.3.0a9-py3-none-any.whl
 ```
 
 **从源码安装。** 如果已有源码，直接在 `pyproject.toml` 所在目录执行以下命令。pip 可能需要联网获取构建依赖和 NumPy。
@@ -74,7 +76,7 @@ Mac 上 `auto` 和 `gpu` 首选 Metal，`metal` 锁定该后端，`opencl` 可�
 普通稿可直接跳到第二步。试高级画材时，在上面的环境中加装 `atelier`，包含 SciPy 和 OpenCV。以下命令在下载 wheel 的目录执行。源码用户改用 `python -m pip install ".[atelier]"`。
 
 ```powershell
-uv pip install --python .venv/Scripts/python.exe ".\tinghua_engine-0.3.0a8-py3-none-any.whl[atelier]"
+uv pip install --python .venv/Scripts/python.exe ".\tinghua_engine-0.3.0a9-py3-none-any.whl[atelier]"
 tinghua guide practice
 tinghua sample wet-oil contact.png
 tinghua swatch monet light.png

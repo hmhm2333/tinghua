@@ -20,6 +20,16 @@ Check `tinghua device --capabilities`, then render a real mark. Plain paper can 
 
 Let style shape construction, edges, colour and order from the start. References guide observation. Do not trace sampled pixels, paste images, or substitute a finished image for engine strokes. Geometry and motion calculations may drive the pen. Render the artwork through Tinghua. Inspect the full image and important details while working. If you cannot view an image, report that limitation. Preserve the editable source alongside the result.
 
+## Paint from a reference
+
+Open the reference in the session that will draw the strokes. If another agent takes over, give it access to the approved image and the current work. A file path or a description alone cannot confirm visual access. If the image is missing, say what you can see and ask for the reference before claiming a visual study.
+
+Choose the relationships that hold the picture together, such as the tilt of a figure against a doorway or where a foreground shape hides a distant one. Let the style guide which marks establish them. Keep the order, brush choice and number of strokes open.
+
+At a useful stopping point, save a separate draft and open its actual image next to the reference. For a saved work, run `tinghua review draft.th check.png` with a fresh output name. Look at the whole composition and one area where the form turns or the material changes. If the same arc describes both a rounded mass and a hard edge, check whether that repetition belongs in the picture. Try changing direction, pressure or paint load where it helps.
+
+Keep what works. Revise a passage or a brush function on a copy, then compare the result with the earlier draft. For two works with equal pixel dimensions and design aspect ratio, use `tinghua review draft.th pair.png --compare revision.th`. Open the resulting image. If a change loses an important relationship, return to the stronger draft or try another approach. Hand off the chosen editable work and its matching image.
+
 ## Redraw every animation frame
 
 For each output frame, render the complete scene from blank stock, including the background and any intentional hold. Reuse intent, poses, trajectories, paper seeds and brush functions. Reconsider contours, foreshortening, occlusion and highlights as the view changes. Split, retire or regroup strokes when the visible form changes. See `tinghua guide continuity`.
