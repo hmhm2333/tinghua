@@ -4,7 +4,7 @@ build-backend = "uv_build"
 
 [project]
 name = "tinghua-engine"
-version = "0.3.0a7"
+version = "0.3.0a8"
 description = "A local, GPU-accelerated painting engine with editable strokes for humans and AI agents."
 readme = "README.md"
 license = "MIT"

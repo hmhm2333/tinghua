@@ -109,6 +109,8 @@ Optional browser desk:
     p.add_argument('--output',type=Path)
     p.add_argument('--controls',action='store_true')
     p.add_argument('--allow-accept',action='store_true')
+    p = commands.add_parser('skill', allow_abbrev=False, help='read or export the portable Tinghua agent skill')
+    p.add_argument('--export', type=Path, help='create a new skill directory, e.g. ./skills/tinghua')
     p = commands.add_parser('guide', help='offline help: start (English), practice (中文), passes, pace, continuity')
     p.add_argument('material', nargs='?', choices=sorted(_TOPICS.union(atelier.STUDIOS)))
     p.add_argument('--export', type=Path, help='new folder for one painting lesson (see guide practice)')
@@ -312,6 +314,20 @@ def execute(a):
 def main(argv=None):
     args = _args(argv)
     try:
+        if args.cmd == 'skill':
+            from importlib.resources import files
+            data = files('tinghua').joinpath('SKILL.md').read_bytes()
+            if args.export is None:
+                if hasattr(sys.stdout, 'buffer'):
+                    sys.stdout.buffer.write(data)
+                else:
+                    sys.stdout.write(data.decode('utf8'))
+            else:
+                args.export.mkdir(parents=True, exist_ok=False)
+                with (args.export / 'SKILL.md').open('xb') as output:
+                    output.write(data)
+                print(json.dumps(dict(output=str(args.export), files=['SKILL.md'])))
+            return
         if args.cmd == 'guide':
             from importlib.resources import files
             material = args.material

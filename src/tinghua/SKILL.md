@@ -1,0 +1,44 @@
+---
+name: tinghua
+description: Use Tinghua (听画引擎) for original stroke painting, editing .th artwork, stroke replay or fully redrawn animation when the user requests Tinghua, says 用听画, or continues a Tinghua work.
+---
+
+# Tinghua · 听画
+
+Use the installed Tinghua engine. After upgrading, refresh this text with `tinghua skill`. Run `tinghua` or `python -m tinghua` in the same environment as the drawing program. This skill works offline. It does not install dependencies, choose a model, or authorize sharing work.
+
+## Choose the task
+
+- **New painting** — Start on blank stock. Choose what matters in the scene and how to see it before making the first marks. Use `tinghua guide start` for working examples. `tinghua guide practice` indexes studies, `tinghua studies` lists materials and brushes. Read only what helps this work. Borrow a technique, modify it, or write a temporary Python function.
+- **Continue a work** — Preserve the original and inspect the current image and source strokes. For ordinary sheets use `tinghua agent --schema`. For action works use `tinghua work --schema`. Keep the original recipe and check replay on a copy. Preview the requested change, including affected overlaps and reflections. Respect the host's approval boundary before committing. Reopen the saved work and check it again.
+- **Show the painting process** — Replay the surviving source marks in order with `tinghua desk work.th`. Use `tinghua guide pace` for stroke timing. This shows how a drawing is made.
+- **Animate the subject** — Follow the complete-frame procedure below. If a stroke is still in progress, draw its visible part within the complete scene for that frame.
+
+## Make and check marks
+
+Check `tinghua device --capabilities`, then render a real mark. Plain paper can use CPU. Studio media require a supported GPU and the atelier dependencies. Report a missing capability before changing materials. Use `tinghua guide studio` for editable trials.
+
+Let style shape construction, edges, colour and order from the start. References guide observation. Do not trace sampled pixels, paste images, or substitute a finished image for engine strokes. Geometry and motion calculations may drive the pen. Render the artwork through Tinghua. Inspect the full image and important details while working. If you cannot view an image, report that limitation. Preserve the editable source alongside the result.
+
+## Redraw every animation frame
+
+For each output frame, render the complete scene from blank stock, including the background and any intentional hold. Reuse intent, poses, trajectories, paper seeds and brush functions. Reconsider contours, foreshortening, occlusion and highlights as the view changes. Split, retire or regroup strokes when the visible form changes. See `tinghua guide continuity`.
+
+Interpolate motion parameters if useful. Never warp, patch, duplicate or interpolate completed images to supply frames. A model need not be invoked per frame. Define a repeatable `draw(i)` returning a fresh `Painting` or `(plain Canvas, strokes)` for each zero-based index. A small plain-paper test follows.
+
+```python
+from tinghua.brush import Stroke
+from tinghua.frames import redraw
+from tinghua.model import Canvas
+
+def draw(i):
+    c = Canvas(120, 80)
+    mark = c.mark("reed", "bank", [60, 72, 54+i, 44, 39+3*i, 12],
+                  [1, 3, .3], [.5, .85, .15], "dry")
+    return c, [Stroke(mark, (45, 92, 77))]
+
+redraw("frames", 8, draw)
+redraw("frames", 8, draw, verify=True)
+```
+
+Use a fresh output directory. Run the same program with only the `verify=True` call to recheck existing frames. Keep each PNG as written, since verification checks exact bytes in the same environment. Keep the drawing program, settings, frame rate and `frames.tsv`. Verification redraws every frame and compares its source and pixels with the recorded outputs. Also inspect motion and transitions, then encode in order and check the decoded frame count and timing. Matching digests alone cannot establish artistic quality or prove how the source was authored.

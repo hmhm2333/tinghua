@@ -1,5 +1,7 @@
 # Paint, inspect and hand off
 
+For agent instructions, run `tinghua skill`. To export a portable copy to a new directory, run `tinghua skill --export ./skills/tinghua`.
+
 Start on blank paper, borrow a gesture or write a function for this drawing alone. You choose the order. See `tinghua guide practice` for the Chinese study index and `tinghua guide studio` for local trials.
 
 ## Try a mark
