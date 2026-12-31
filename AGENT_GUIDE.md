@@ -157,3 +157,16 @@ seq.verify_history(["take1", "take2"], log)
 局修时另选新目录，传入已取用的 parent 和从零开始的 start。只替换连续的等长片段，追加另开一轮。单格数据须可稳定往返 JSON，画法与投影须保持一致。每轮保留完整的数据快照，适合短段。用相同环境冷重开并以 `redraw(..., verify=True)` 验全片。再用 `verify_history` 检查各轮重复画的前后格及最终选定的源笔和像素摘要。若画法已变，另出一版全段重新审看，保留原稿。
 
 `seq.Ruler(a, b).local(p)` 给出点沿基线的位置和偏离量，单位为基线长。用 `paper` 换回纸面。`seq.track(times, points, rulers=refs)` 可逐格换参照系，返回速度、顺时针为正的转角和相对前速预测的偏差。点或参照缺失填 None，缺口两侧分开算。点的身份、遮挡和动作判断由画者负责。
+
+
+## Observing between drawings
+
+Run `tinghua guide observation` for the procedure, including still work, reference search in the host and a minimal input generator. Run `tinghua between keys.json` for JSON diagnostics. Add `--output pages.json` for proposed geometry. A request contains `count`, `keys` (a list of objects with integer `frame` and `faces` from `freeze`), and optional `hold` indices. The CLI takes up to 8 MiB and 4096 exposures per request. An unresolved interval is reported in `blocked` and cannot be exported. Inspect candidates before accepting anything.
+
+The NumPy path uses ordered `tinghua.topology.Face` values, each with named identity, closed contours of `Line` edges and optional internal lines. A seam has straight, reversed counterparts. `visible`, `clip`, `Face.distance` and `Face.spans` operate in paper units independently of the brush. A line on disk is [points, style, width, seam]. Use `Line.pen_paths()` for flattened coordinates respecting the 32-point limit and minimum spacing of `Canvas.mark`. See `examples/paper_window.py` for a complete inspection and replay. Stroke footprints, material response, depth decisions and pose remain with the painter.
+
+Use `Take(keys, count)` from `tinghua.inbetween` with a mapping of exposure number to drawing. The default solver expects corresponding contour starts, directions, segments and layer order. `--match` or `solver=tinghua.correspondence.Interval` selects an optional dense-path matcher using the existing atelier extra. It estimates phase and orientation, internal stroke correspondence, depth transitions and double-seam joins. Use ordered, consistently sampled outlines in the same units. It does not infer object identity, guarantee rigidity or solve arbitrary changes of topology.
+
+A replacement solver is a callable on two drawings returning an interval with `measures()` for JSON readings and `draw(t)` for a complete ordered drawing. Raise `NeedsDrawing` on unresolved correspondence. Inspect `take.report(probe=True)` and render `take.candidate(i)`. Thresholds in `review` are study heuristics. Override `advise` when appropriate. Give `take.pages(hold=[...])` to `sequence.propose` with a painter that calls `thaw(page)`. Redraw holds from source. Rebuild with an inserted key if a hold drops important action. Save the chosen pages and painter. Neither search nor the matching extension is required by `thaw`.
+
+The figure-specific source and private reference material stay outside the package. The geometry code and examples were developed with AI assistance.

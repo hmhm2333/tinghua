@@ -23,7 +23,7 @@ _PALETTES = {
     'vangogh': ('wet-oil', 'vangogh'),
     'monet': ('wet-oil', 'monet'),
 }
-_TOPICS = {*TECHNIQUES, 'start', 'practice', 'samples', 'studio', 'figure', *(topic for _, topic in _PALETTES.values())}
+_TOPICS = {*TECHNIQUES, 'start', 'practice', 'samples', 'studio', 'figure', 'observation', *(topic for _, topic in _PALETTES.values())}
 
 
 class _AgentParser(ArgumentParser):
@@ -34,7 +34,7 @@ class _AgentParser(ArgumentParser):
 def _args(argv):
     argv = sys.argv[1:] if argv is None else list(argv)
     # Unknown options reach the root parser, missing values the subparser.
-    parser_type = _AgentParser if argv and argv[0] in ('agent','work') else ArgumentParser
+    parser_type = _AgentParser if argv and argv[0] in ('agent','work','between') else ArgumentParser
     parser = parser_type(
         prog='tinghua', description=__doc__, formatter_class=RawDescriptionHelpFormatter,
         epilog="""Draw and export from the command line (use fresh filenames):
@@ -109,9 +109,14 @@ Optional browser desk:
     p.add_argument('--output',type=Path)
     p.add_argument('--controls',action='store_true')
     p.add_argument('--allow-accept',action='store_true')
+    p = commands.add_parser('between', allow_abbrev=False,
+                            help='inspect candidate geometry for a short take (guide observation)')
+    p.add_argument('source', type=Path, help='JSON count, keys and optional hold list')
+    p.add_argument('--match', action='store_true', help='use optional dense contour correspondence')
+    p.add_argument('--output', type=Path, help='new JSON file for solved pages before painting')
     p = commands.add_parser('skill', allow_abbrev=False, help='read or export the portable Tinghua agent skill')
     p.add_argument('--export', type=Path, help='create a new skill directory, e.g. ./skills/tinghua')
-    p = commands.add_parser('guide', help='offline help: start (English), practice (中文), passes, pace, continuity')
+    p = commands.add_parser('guide', help='offline help: start (English), practice (中文), passes, pace, continuity, observation')
     p.add_argument('material', nargs='?', choices=sorted(_TOPICS.union(atelier.STUDIOS)))
     p.add_argument('--export', type=Path, help='new folder for one painting lesson (see guide practice)')
     p.add_argument('--references', type=Path, help='optional local originals pack root, requires --export')
@@ -178,6 +183,9 @@ def _state(s):
 
 
 def execute(a):
+    if a.cmd == 'between':
+        from .inbetween import inspect_take
+        return inspect_take(_json(a.source), a.output, match=a.match)
     if a.cmd=='studies':
         from .studies import brush_catalog
         return dict(studies=[], brushes=brush_catalog(), materials=sorted(atelier.STUDIOS),
@@ -356,7 +364,7 @@ def main(argv=None):
                          batch=args.batch, continuous=not args.whole_strokes, browser=not args.no_browser)
         print(json.dumps(execute(args), allow_nan=False))
     except (sqlite3.Error, OSError, ValueError, RuntimeError) as exc:
-        if args.cmd in ('agent','work'):
+        if args.cmd in ('agent','work','between'):
             print(json.dumps(dict(error=type(exc).__name__, message=str(exc))), file=sys.stderr)
             raise SystemExit(1) from exc
         raise SystemExit(f'tinghua: {exc}') from exc

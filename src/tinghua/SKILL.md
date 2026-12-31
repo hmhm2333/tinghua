@@ -5,7 +5,7 @@ description: Use Tinghua (听画引擎) for original stroke painting, editing .t
 
 # Tinghua · 听画
 
-Use the installed Tinghua engine. After upgrading, refresh this text with `tinghua skill`. Run `tinghua` or `python -m tinghua` in the same environment as the drawing program. This skill works offline. It does not install dependencies, choose a model, or authorize sharing work.
+Use the installed Tinghua engine. After upgrading, refresh this text with `tinghua skill`. Run `tinghua` or `python -m tinghua` in the same environment as the drawing program. The engine and replay work offline. It does not install dependencies, choose a model, or authorize sharing work.
 
 ## Choose the task
 
@@ -13,6 +13,12 @@ Use the installed Tinghua engine. After upgrading, refresh this text with `tingh
 - **Continue a work** — Preserve the original and inspect the current image and source strokes. For ordinary sheets use `tinghua agent --schema`. For action works use `tinghua work --schema`. Keep the original recipe and check replay on a copy. Preview the requested change, including affected overlaps and reflections. Respect the host's approval boundary before committing. Reopen the saved work and check it again.
 - **Show the painting process** — Replay the surviving source marks in order with `tinghua desk work.th`. Use `tinghua guide pace` for stroke timing. This shows how a drawing is made.
 - **Animate the subject** — Follow the complete-frame procedure below. If a stroke is still in progress, draw its visible part within the complete scene for that frame.
+
+## Decide what to observe
+
+For stills and animation, inspect supplied sources first. If unsure about pose, contact, viewpoint, occlusion, lighting or material, proactively search for visual evidence using the host's tools when permitted. Respect offline, source-only and privacy constraints. Use a generic public query without sending the artwork. Look at the actual image or a continuous passage around the event. Note the source, relevant view or time and what changed. Separate what was visible from inference. If access fails, say what remains uncertain and compare draft alternatives.
+
+The artist decides intent, connected parts, temporary contacts, hidden construction and which view to draw. Use calculations for shared edges, holes, point-to-edge gaps, visibility, fill paths and material detail. Inspect at full size and in context. Revisit the reference or redraw the structure when the result is unclear. See `tinghua guide observation` for the Chinese workflow and runnable example.
 
 ## Make and check marks
 
@@ -31,6 +37,8 @@ At a useful stopping point, save a separate draft and open its actual image next
 Keep what works. Revise a passage or a brush function on a copy, then compare the result with the earlier draft. For two works with equal pixel dimensions and design aspect ratio, use `tinghua review draft.th pair.png --compare revision.th`. Open the resulting image. If a change loses an important relationship, return to the stronger draft or try another approach. Hand off the chosen editable work and its matching image.
 
 ## Redraw every animation frame
+
+Choose key drawings and exposure by what viewers need to see. Inspect the preceding drawing before deciding the next short action, including the affected object. For supplied contours use `tinghua between keys.json` or `tinghua.inbetween.Take`. Optional `--match` uses the atelier dependencies for contour correspondence. Check both neighbors of flagged candidates. Hold the last chosen drawing if the action still reads. If an arc, expression or contact is lost, draw a key there and solve both sides again. A risk flag does not delete a frame. Freeze the chosen geometry and painter for offline redraw.
 
 For observation-led work use `tinghua.sequence.propose(folder, draw_page, recipes, parent=prior, note=intent, focus=box)`. Supply only the next short take. Inspect full.png and detail.png with their neighboring frames before `accept(folder, token, observation)`. Keep rejected versions. Pass a zero-based start to replace a range in a new take. Use `read(folder)` for the chosen recipes and `verify_history(folders, log)` to compare the reviewed chain with the redraw log. Ruler and track measure author-specified landmarks, with no automatic pose choice.
 
