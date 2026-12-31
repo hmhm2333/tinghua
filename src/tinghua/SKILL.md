@@ -32,6 +32,8 @@ Keep what works. Revise a passage or a brush function on a copy, then compare th
 
 ## Redraw every animation frame
 
+For observation-led work use `tinghua.sequence.propose(folder, draw_page, recipes, parent=prior, note=intent, focus=box)`. Supply only the next short take. Inspect full.png and detail.png with their neighboring frames before `accept(folder, token, observation)`. Keep rejected versions. Pass a zero-based start to replace a range in a new take. Use `read(folder)` for the chosen recipes and `verify_history(folders, log)` to compare the reviewed chain with the redraw log. Ruler and track measure author-specified landmarks, with no automatic pose choice.
+
 For each output frame, render the complete scene from blank stock, including the background and any intentional hold. Reuse intent, poses, trajectories, paper seeds and brush functions. Reconsider contours, foreshortening, occlusion and highlights as the view changes. Split, retire or regroup strokes when the visible form changes. See `tinghua guide continuity`.
 
 Interpolate motion parameters if useful. Never warp, patch, duplicate or interpolate completed images to supply frames. A model need not be invoked per frame. Define a repeatable `draw(i)` returning a fresh `Painting` or `(plain Canvas, strokes)` for each zero-based index. A small plain-paper test follows.
