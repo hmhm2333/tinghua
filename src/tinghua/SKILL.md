@@ -18,6 +18,7 @@ Use the installed Tinghua engine. After upgrading, refresh this text with `tingh
 ## Choose the task
 
 - **New painting** — Start on blank stock. Choose what matters in the scene and how to see it before making the first marks. Use `tinghua guide start` for working examples. `tinghua guide practice` indexes studies, `tinghua studies` lists materials and brushes. Read only what helps this work. Borrow a technique, modify it, or write a temporary Python function.
+- **Freehand ink on xuan** — For 写意 with continued wicking, use the `ink` sheet. See `tinghua guide xieyi` and `tinghua swatch xieyi turns.png` for changing the loaded edge, ink charge and bristle separation within one stroke.
 - **Continue a work** — Preserve the original and inspect the current image and source strokes. For ordinary sheets use `tinghua agent --schema`. For action works use `tinghua work --schema`. Keep the original recipe and check replay on a copy. Preview the requested change, including affected overlaps and reflections. Respect the host's approval boundary before committing. Reopen the saved work and check it again.
 - **Show the painting process** — Replay the surviving source marks in order with `tinghua desk work.th`. Use `tinghua guide pace` for stroke timing. This shows how a drawing is made.
 - **Animate the subject** — Follow the complete-frame procedure below. If a stroke is still in progress, draw its visible part within the complete scene for that frame.

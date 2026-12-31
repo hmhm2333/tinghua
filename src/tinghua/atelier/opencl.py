@@ -110,12 +110,16 @@ class Program:
 
 class OpenCL(Program):
     source = Path(__file__).with_name("grain.cl")
+    insert = None
 
     def __init__(self, width, height, lanes=32):
         self.lanes = lanes
         macros = f"#define W {width}\n#define H {height}\n#define FIBRE 1\n#define LANES {lanes}\n"
-        super().__init__(macros.encode() + self.source.read_bytes(),
-                         ("stock", "empty", "deposit"))
+        code = self.source.read_bytes()
+        if self.insert is not None:
+            pos = code.index(b'if (tool==14)')
+            code = code[:pos] + self.insert.read_bytes() + code[pos:]
+        super().__init__(macros.encode() + code, ("stock", "empty", "deposit"))
 
     def call(self, name, n, *args):
         super().call(name, n*self.lanes if name == "deposit" else n, *args)

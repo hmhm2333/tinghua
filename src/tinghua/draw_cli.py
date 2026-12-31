@@ -19,6 +19,7 @@ _PALETTES = {
     'vuillard': ('plane', 'vuillard'),
     'lingnan': ('fine-silk', 'lingnan'),
     'ink': ('ink', 'ink-study'),
+    'xieyi': ('ink', 'xieyi'),
     'silk': ('silk', 'silk-study'),
     'vangogh': ('wet-oil', 'vangogh'),
     'monet': ('wet-oil', 'monet'),
