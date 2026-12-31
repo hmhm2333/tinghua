@@ -34,17 +34,18 @@ def _guidance():
                   'search and view real references when allowed. For motion watch before and '
                   'after the event. Respect privacy and offline limits. Mark unresolved details. '
                   'Do not invent a rig or script a pose trajectory to cover missing evidence.',
-        keys='Artist: inspect the last drawing and reference, compose each complete key including '
-             'hidden connections and the affected object. Decide timing and depth.',
-        construction='Before polish, read the unfilled silhouette, weight, joint direction, '
-                     'contacts, openings and hidden continuity. Reconstruct the coupled parts '
-                     'together if intent, support, contact or depth is undecided. Recheck the '
-                     'whole figure. Leave settled paths, fills and textures to computation.',
+        keys='Artist: observe the reference and last drawing. Compose each key around who '
+             'initiates the action, its target if any and the response. Roles can change.',
+        construction='Draw enough to read the action and its effect. Reconsider both sides where '
+                     'the meaning changes. Preserve hidden connections as needed. No anatomical '
+                     'checklist. Compute settled transitions for either side. Contact labels do '
+                     'not enforce contact between keys.',
         between='Engine: propose geometry between known keys. Artist: compare neighboring '
                 'drawings, choose a candidate, hold if readable, or draw a new key and recompute.',
         redraw='Engine: render every exposure from blank paper with complete source strokes, '
                'including holds. No image warps or copied frames. No model call per tick required.',
-        preview='Review actual full and detail views before accepting. Check timing in motion.'
+        preview='Review full and detail views in motion. Consider path, timing and what actually '
+                'becomes visible. Overlap alone cannot establish contact.'
     )
 
 
