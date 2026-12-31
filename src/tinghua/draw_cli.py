@@ -26,6 +26,28 @@ _PALETTES = {
 _TOPICS = {*TECHNIQUES, 'start', 'practice', 'samples', 'studio', 'figure', 'observation', *(topic for _, topic in _PALETTES.values())}
 
 
+def _guidance():
+    """Host-readable discovery without changing tool permissions or requests."""
+    return dict(
+        guide='tinghua guide observation',
+        uncertain='For stills and motion inspect supplied evidence first. If unsure, proactively '
+                  'search and view real references when allowed. For motion watch before and '
+                  'after the event. Respect privacy and offline limits. Mark unresolved details. '
+                  'Do not invent a rig or script a pose trajectory to cover missing evidence.',
+        keys='Artist: inspect the last drawing and reference, compose each complete key including '
+             'hidden connections and the affected object. Decide timing and depth.',
+        construction='Before polish, read the unfilled silhouette, weight, joint direction, '
+                     'contacts, openings and hidden continuity. Reconstruct the coupled parts '
+                     'together if intent, support, contact or depth is undecided. Recheck the '
+                     'whole figure. Leave settled paths, fills and textures to computation.',
+        between='Engine: propose geometry between known keys. Artist: compare neighboring '
+                'drawings, choose a candidate, hold if readable, or draw a new key and recompute.',
+        redraw='Engine: render every exposure from blank paper with complete source strokes, '
+               'including holds. No image warps or copied frames. No model call per tick required.',
+        preview='Review actual full and detail views before accepting. Check timing in motion.'
+    )
+
+
 class _AgentParser(ArgumentParser):
     def error(self, message):
         self.exit(2, json.dumps(dict(error='UsageError', message=message)) + '\n')
@@ -185,7 +207,7 @@ def _state(s):
 def execute(a):
     if a.cmd == 'between':
         from .inbetween import inspect_take
-        return inspect_take(_json(a.source), a.output, match=a.match)
+        return dict(guidance=_guidance(), **inspect_take(_json(a.source), a.output, match=a.match))
     if a.cmd=='studies':
         from .studies import brush_catalog
         return dict(studies=[], brushes=brush_catalog(), materials=sorted(atelier.STUDIOS),
@@ -233,7 +255,7 @@ def execute(a):
     if a.cmd=='work':
         from .work_api import call, schema
         if a.schema:
-            return schema()
+            return dict(schema(), guidance=_guidance())
         if not a.work:
             raise ValueError('expected a work path')
         return call(a.work,_json(a.request),only=a.only,controls=a.controls,
@@ -256,7 +278,7 @@ def execute(a):
     if cmd == 'agent':
         from .agent import handle, tools, PROTOCOL
         if a.schema:
-            return dict(protocol=PROTOCOL, tools=tools(allow_accept=a.allow_accept))
+            return dict(protocol=PROTOCOL, guidance=_guidance(), tools=tools(allow_accept=a.allow_accept))
         if path is None:
             raise ValueError('expected a work path')
         return handle(path, _json(a.request), output=a.output, allow_accept=a.allow_accept)

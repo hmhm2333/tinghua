@@ -217,12 +217,21 @@ class AgentWorkflow(TestCase):
                 return output.getvalue()
 
         with TemporaryDirectory() as tmp, chdir(tmp):
-            doc = cli("guide", "observation")
+            agent = json.loads(cli("agent", "--schema"))
+            work = json.loads(cli("work", "--schema"))
+            self.assertEqual(agent["guidance"], work["guidance"])
+            self.assertNotIn("accept", [t["name"] for t in agent["tools"]])
+            command = agent["guidance"]["guide"]
+            for topic in ("start", "practice", "continuity"):
+                self.assertIn(command, cli("guide", topic))
+            doc = cli(*command.split()[1:])
             code = doc.split("~~~python\n")[1].split("~~~")[0]
             with redirect_stdout(StringIO()):
                 exec(code, {})  # noqa: S102 - exercise the bundled example, never user input
             report = json.loads(cli("between", "keys.json", "--output", "pages.json"))
+            self.assertEqual(report["guidance"], agent["guidance"])
             self.assertEqual(report["blocked"], [])
+            self.assertEqual(report["checks"], [])
             saved = Path("pages.json").read_bytes()
             self.assertEqual(len(json.loads(saved)), 6)
             with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
@@ -231,7 +240,10 @@ class AgentWorkflow(TestCase):
             data = json.loads(Path("keys.json").read_text())
             data["keys"][1]["faces"][0]["name"] = "changed"
             Path("bad.json").write_text(json.dumps(data))
-            self.assertEqual(json.loads(cli("between", "bad.json"))["blocked"], [1, 2, 3])
+            blocked = json.loads(cli("between", "bad.json"))
+            self.assertEqual(blocked["blocked"], [1, 2, 3])
+            self.assertEqual(blocked["checks"][0]["check"], "draw_or_hold")
+            self.assertEqual(blocked["checks"][0]["frames"], [1, 2, 3])
             with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
                 cli("between", "bad.json", "--output", "failed.json")
             self.assertFalse(Path("failed.json").exists())
@@ -239,6 +251,43 @@ class AgentWorkflow(TestCase):
             Path("hold.json").write_text(json.dumps(data))
             result = json.loads(cli("between", "hold.json", "--output", "held.json"))
             self.assertEqual([f["action"] for f in result["frames"]], ["hold"] * 3)
+
+            self.assertEqual(result["checks"][0]["check"], "hold")
+            self.assertEqual(result["blocked"], [])
+
+    def test_structure_and_declared_interaction(self):
+        a, b = pair(8)
+        prop = Face("prop", [square()])
+        take = Take({0: (a, b, prop), 1: (a, b, prop)}, 2)
+        self.assertEqual(take.structure(), [])
+        self.assertEqual(take.structure({1: [("right", "prop", "hold")]}), [])
+        (row,) = take.structure({0: [("right", "prop", "touch")], 1: [("right", "prop", "hold")]})
+        self.assertEqual(row["faces"], ["prop", "right"])
+        self.assertEqual(row["neighbors"], ["left"])
+        self.assertEqual(row["contacts_before_only"], [("right", "prop", "touch")])
+        self.assertEqual(row["contacts_after_only"], [("right", "prop", "hold")])
+        self.assertEqual(row["seam_changes"], [])
+        with self.assertRaises(ValueError):
+            take.structure({1: [("missing", "prop", "hold")]})
+        (row,) = Take({0: (a, b, prop), 1: (a, prop, b)}, 2).structure()
+        self.assertEqual(row["layer_reversals"], [("right", "prop")])
+        self.assertEqual(row["neighbors"], ["left"])
+
+    def test_selective_disclosure(self):
+        from tinghua.inbetween import inspect_take
+
+        a = Face("stroke", [square()])
+        shape = Line([(10, 0), (10, 10), (0, 10), (0, 0), (10, 0)], "outline")
+        b = Face("stroke", [(shape,)])
+        report = inspect_take(
+            {
+                "count": 5,
+                "keys": [{"frame": 0, "faces": freeze([a])}, {"frame": 4, "faces": freeze([b])}],
+            }
+        )
+        self.assertEqual([c["check"] for c in report["checks"]], ["distortion"])
+        self.assertEqual(report["checks"][0]["frames"], [1, 2, 3])
+        self.assertFalse(report["blocked"])
 
     def test_probe_degenerate_midpoint(self):
         a = Face("test", [square()])

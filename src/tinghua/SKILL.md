@@ -7,6 +7,14 @@ description: Use Tinghua (听画引擎) for original stroke painting, editing .t
 
 Use the installed Tinghua engine. After upgrading, refresh this text with `tinghua skill`. Run `tinghua` or `python -m tinghua` in the same environment as the drawing program. The engine and replay work offline. It does not install dependencies, choose a model, or authorize sharing work.
 
+## Before drawing — who does what
+
+- **Stills and motion.** Inspect the supplied work first. When uncertain about a relationship, proactively search for and view relevant visual references using the host when allowed. For motion, observe the lead-in, event and response. Respect offline, source-only and privacy limits. If evidence remains missing, label the uncertainty and try an alternate drawing. Never invent a body model or script the entire action to fill an observation gap.
+- **Each key drawing.** The artist (Astra) observes the preceding drawing and reference, decides the next intention and exposure, then constructs the whole pose and affected object, including necessary hidden connections and depth. Check the actual result before moving on.
+- **Construction is ready** when the unfilled drawing shows silhouette, balance, support, joint direction, intended expression and contact. Check both hidden continuity and the visible result. When intention, contact, loading, opening or depth changes, reconsider the coupled parts together until they reconnect to unchanged forms. For a change in support, viewpoint or overall balance, reconsider the whole pose. If the solver would have to guess any of this, the artist must observe or draw again. Reuse settled geometry for material-only changes.
+- **Each inbetween.** The engine proposes geometry between established drawings. Astra checks the neighbors. Keep a readable candidate, hold the last chosen drawing if omission works, or draw a new key and solve both sides. If the movement itself is unclear, return to visual evidence.
+- **Each output exposure.** Tinghua redraws all source strokes from blank stock, including on holds. No copying or warping rendered frames. Rendering at 30 or 60 fps does not require invoking Astra that often. State how many drawings were authored, computed and held separately.
+
 ## Choose the task
 
 - **New painting** — Start on blank stock. Choose what matters in the scene and how to see it before making the first marks. Use `tinghua guide start` for working examples. `tinghua guide practice` indexes studies, `tinghua studies` lists materials and brushes. Read only what helps this work. Borrow a technique, modify it, or write a temporary Python function.
@@ -16,9 +24,7 @@ Use the installed Tinghua engine. After upgrading, refresh this text with `tingh
 
 ## Decide what to observe
 
-For stills and animation, inspect supplied sources first. If unsure about pose, contact, viewpoint, occlusion, lighting or material, proactively search for visual evidence using the host's tools when permitted. Respect offline, source-only and privacy constraints. Use a generic public query without sending the artwork. Look at the actual image or a continuous passage around the event. Note the source, relevant view or time and what changed. Separate what was visible from inference. If access fails, say what remains uncertain and compare draft alternatives.
-
-The artist decides intent, connected parts, temporary contacts, hidden construction and which view to draw. Use calculations for shared edges, holes, point-to-edge gaps, visibility, fill paths and material detail. Inspect at full size and in context. Revisit the reference or redraw the structure when the result is unclear. See `tinghua guide observation` for the Chinese workflow and runnable example.
+Use generic public queries without sending the artwork. Record the source, relevant view or time and what changed. Separate visible evidence from inference. Use computation for shared edges, holes, gaps, visibility, fill paths and material detail. See `tinghua guide observation` for the Chinese workflow and runnable example.
 
 ## Make and check marks
 
@@ -38,7 +44,7 @@ Keep what works. Revise a passage or a brush function on a copy, then compare th
 
 ## Redraw every animation frame
 
-Choose key drawings and exposure by what viewers need to see. Inspect the preceding drawing before deciding the next short action, including the affected object. For supplied contours use `tinghua between keys.json` or `tinghua.inbetween.Take`. Optional `--match` uses the atelier dependencies for contour correspondence. Check both neighbors of flagged candidates. Hold the last chosen drawing if the action still reads. If an arc, expression or contact is lost, draw a key there and solve both sides again. A risk flag does not delete a frame. Freeze the chosen geometry and painter for offline redraw.
+Choose key drawings and exposure by what viewers need to see. Inspect the preceding drawing before deciding the next short action, including the affected object. For supplied contours use `tinghua between keys.json` or `tinghua.inbetween.Take`. Optional `--match` uses the atelier dependencies for contour correspondence. Read the returned checks by exposure, resolve blocked intervals first, then check both neighbors of flagged candidates. Hold the last chosen drawing if the action still reads. If an arc, expression or contact is lost, draw a key there and solve both sides again. A risk flag does not delete a frame. Freeze the chosen geometry and painter for offline redraw.
 
 For observation-led work use `tinghua.sequence.propose(folder, draw_page, recipes, parent=prior, note=intent, focus=box)`. Supply only the next short take. Inspect full.png and detail.png with their neighboring frames before `accept(folder, token, observation)`. Keep rejected versions. Pass a zero-based start to replace a range in a new take. Use `read(folder)` for the chosen recipes and `verify_history(folders, log)` to compare the reviewed chain with the redraw log. Ruler and track measure author-specified landmarks, with no automatic pose choice.
 

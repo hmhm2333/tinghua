@@ -153,8 +153,11 @@ def _cuts(a, b, y):
 def drawing(faces):
     """Validate a back-to-front drawing, including hidden shared edges."""
     faces = tuple(faces)
-    if len({f.name for f in faces}) != len(faces):
-        raise GeometryError("duplicate face identity")
+    connections(faces)
+    return faces
+
+
+def _connections(faces):
     joints = defaultdict(list)
     for f in faces:
         for ring in f.contours:
@@ -167,7 +170,15 @@ def drawing(faces):
     for pair in joints.values():
         if len(pair) != 2 or pair[0][0] == pair[1][0] or pair[0][1] == pair[1][1]:
             raise GeometryError(f"unpaired or reversed seam: {[k for k, _ in pair]}")
-    return faces
+    return [tuple(sorted([p[0][0], p[1][0]])) for p in joints.values()]
+
+
+def connections(faces):
+    """Pairs of distinct faces joined by a seam, once per seam."""
+    faces = tuple(faces)
+    if len({f.name for f in faces}) != len(faces):
+        raise GeometryError("duplicate face identity")
+    return _connections(faces)
 
 
 def _cross(a, b):

@@ -2,6 +2,8 @@
 
 先用 `tinghua skill` 读取通用创作规则。如宿主支持 Skill，用 `tinghua skill --export ./skills/tinghua` 导出同一份说明。
 
+静态图和动画遇到不确定的视觉关系，先看现有原相，必要时按宿主权限主动搜索和观察。命令行 `agent --schema` 和 `work --schema` 的 guidance 指向 `tinghua guide observation`。`between` 返回的 checks 按实际触发原因归集格号和复看动作，next 区分先处理阻断和进入试绘。它们只提供提示，不赋予联网、写入或取用权限。
+
 ## 临摹和看稿
 
 让实际落笔的会话打开用户同意使用的原图。换画者时，确认接手者也能打开原图和当前稿。如果它只能读到路径、文字描述或字符网格，先说明这一点。听画只在本地写文件，传图由宿主负责。
@@ -170,3 +172,5 @@ Use `Take(keys, count)` from `tinghua.inbetween` with a mapping of exposure numb
 A replacement solver is a callable on two drawings returning an interval with `measures()` for JSON readings and `draw(t)` for a complete ordered drawing. Raise `NeedsDrawing` on unresolved correspondence. Inspect `take.report(probe=True)` and render `take.candidate(i)`. Thresholds in `review` are study heuristics. Override `advise` when appropriate. Give `take.pages(hold=[...])` to `sequence.propose` with a painter that calls `thaw(page)`. Redraw holds from source. Rebuild with an inserted key if a hold drops important action. Save the chosen pages and painter. Neither search nor the matching extension is required by `thaw`.
 
 The figure-specific source and private reference material stay outside the package. The geometry code and examples were developed with AI assistance.
+
+The `structure` report compares adjacent keys even when no inbetweens are requested. It locates changes in face identity, ring count, seam multiplicity and depth order, and lists one-hop seam neighbors. A key may supply contact triples in `contacts`, e.g. `[["palm","prop","grip"]]`. In Python use `take.structure({0: [], 4: [("palm","prop","grip")]})`. Compare only explicitly annotated endpoints. An absent annotation is unknown. This is a starting point for reviewing the coupled pose, not physical contact detection. See the construction handoff in `tinghua guide observation`.

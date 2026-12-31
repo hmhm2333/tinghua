@@ -1,11 +1,12 @@
 """Short, reviewable paper intervals. No model, image resampling or frame clock."""
 
 import itertools
+from collections import Counter
 from math import isfinite
 
 import numpy as np
 
-from .topology import Face, GeometryError, Line, NeedsDrawing, drawing
+from .topology import Face, GeometryError, Line, NeedsDrawing, connections, drawing
 
 
 def check_fraction(t):
@@ -168,6 +169,70 @@ class Take:
                     "inspect": advise(metrics, t),
                 }
 
+    def structure(self, contacts=None):
+        """Compare authored keys, even adjacent keys. This is a review scope, not a pose inference.
+
+        Optional contacts map each annotated key to triples (first, second, state).
+        Missing annotations mean unknown. An empty list explicitly asserts no contact.
+        """
+        annotated = {}
+        for i, rows in ({} if contacts is None else contacts).items():
+            if type(i) is not int or i not in self.keys or not isinstance(rows, (list, tuple)):
+                raise ValueError("contacts must refer to authored keys")
+            names = {f.name for f in self.keys[i]}
+            annotated[i] = set()
+            for item in rows:
+                if (
+                    not isinstance(item, (list, tuple))
+                    or len(item) != 3
+                    or not all(isinstance(x, str) and x for x in item)
+                ):
+                    raise ValueError("expected two face names and a contact state")
+                a, b, state = item
+                if a == b or not {a, b} <= names:
+                    raise ValueError("unknown or repeated contact identity")
+                annotated[i].add((a, b, state))
+
+        result = []
+        for start, end in itertools.pairwise(self.keys):
+            a, b = self.keys[start], self.keys[end]
+            left = {f.name: len(f.rings) for f in a}
+            right = {f.name: len(f.rings) for f in b}
+            rank = {name: i for i, name in enumerate(right)}
+            order = [
+                (x, y)
+                for x, y in itertools.combinations(left, 2)
+                if x in rank and y in rank and rank[x] > rank[y]
+            ]
+            rings = sorted(k for k in left.keys() | right.keys() if left.get(k) != right.get(k))
+            old, new = Counter(connections(a)), Counter(connections(b))
+            joins = sorted(p for p in old.keys() | new.keys() if old[p] != new[p])
+            lost = gained = []
+            if start in annotated and end in annotated:
+                lost = sorted(annotated[start] - annotated[end])
+                gained = sorted(annotated[end] - annotated[start])
+            changed = set(rings)
+            for x, y, *_ in [*order, *joins, *lost, *gained]:
+                changed.update((x, y))
+            if changed:
+                adjacent = {
+                    n for p in old.keys() | new.keys() if changed.intersection(p) for n in p
+                }
+                result.append(
+                    {
+                        "start": start,
+                        "end": end,
+                        "faces": sorted(changed),
+                        "neighbors": sorted(adjacent - changed),
+                        "ring_or_identity": rings,
+                        "layer_reversals": order,
+                        "seam_changes": joins,
+                        "contacts_before_only": lost,
+                        "contacts_after_only": gained,
+                    }
+                )
+        return result
+
     def report(self, *, probe=False):
         """Return advisory readings, grouped by candidate exposure."""
         from copy import deepcopy
@@ -214,6 +279,24 @@ class Take:
         return pages
 
 
+def next_steps(rows):
+    """Disclose only relevant checks, once per take, linked to exposure indices."""
+    checks = {
+        "draw_or_hold": "Read reason. Repair the relation, insert a complete key or explicitly hold.",
+        "patches": "Inspect both sides of the opening and confirm shared edges survive re-layering.",
+        "visibility": "Compare the hidden construction with the visible outlines before and after the depth change.",
+        "rotation": "Check the turn and its arc in motion. Add a key if a hold loses the turn.",
+        "distortion": "Check path starts, direction and local folds against both keys.",
+        "hold": "Play through the hold and the following change. Restore a drawing if contact or expression is lost.",
+    }
+    result = []
+    for issue, instruction in checks.items():
+        frames = [r["frame"] for r in rows if r["action"] == issue or issue in r.get("inspect", ())]
+        if frames:
+            result.append({"check": issue, "frames": frames, "next": instruction})
+    return result
+
+
 def inspect_take(data, output=None, *, match=False):
     """CLI data boundary. No network, model calls, scripts or automatic acceptance."""
     if not isinstance(data, dict) or set(data) - {"count", "keys", "hold"}:
@@ -228,10 +311,13 @@ def inspect_take(data, output=None, *, match=False):
             ) from exc
     try:
         keys = {}
+        contacts = {}
         for row in data["keys"]:
-            if set(row) != {"frame", "faces"} or row["frame"] in keys:
+            if set(row) - {"contacts"} != {"frame", "faces"} or row["frame"] in keys:
                 raise ValueError("expected unique frame and faces per key")
             keys[row["frame"]] = thaw(row["faces"])
+            if "contacts" in row:
+                contacts[row["frame"]] = row["contacts"]
         count = data["count"]
         hold = data.get("hold", [])
         if type(count) is not int or count > 4096:
@@ -258,13 +344,22 @@ def inspect_take(data, output=None, *, match=False):
     result = {
         "count": count,
         "keys": sorted(keys),
-        "frames": rows,
         "blocked": blocked,
+        "checks": next_steps(rows),
+        "structure": take.structure(contacts),
+        "next": (
+            "Resolve blocked exposures before export."
+            if blocked
+            else "Render full pages and review adjacent frames with sequence.propose before accepting."
+        ),
         "guide": "tinghua guide observation",
+        "frames": rows,
     }
     if output is not None:
         if blocked:
-            raise NeedsDrawing(f"supply new keys or explicit holds at {blocked}")
+            raise NeedsDrawing(
+                f"supply new keys or explicit holds at {blocked}. Omit --output for reasons and checks"
+            )
         import json
 
         raw = json.dumps(take.pages(hold=hold), allow_nan=False, separators=(",", ":"))
