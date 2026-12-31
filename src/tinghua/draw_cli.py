@@ -24,13 +24,14 @@ _PALETTES = {
     'vangogh': ('wet-oil', 'vangogh'),
     'monet': ('wet-oil', 'monet'),
 }
-_TOPICS = {*TECHNIQUES, 'start', 'practice', 'samples', 'studio', 'figure', 'observation', *(topic for _, topic in _PALETTES.values())}
+_TOPICS = {*TECHNIQUES, 'start', 'practice', 'samples', 'studio', 'figure', 'observation', 'motion', *(topic for _, topic in _PALETTES.values())}
 
 
 def _guidance():
     """Host-readable discovery without changing tool permissions or requests."""
     return dict(
         guide='tinghua guide observation',
+        motion='tinghua guide motion',
         uncertain='For stills and motion inspect supplied evidence first. If unsure, proactively '
                   'search and view real references when allowed. For motion watch before and '
                   'after the event. Respect privacy and offline limits. Mark unresolved details. '
@@ -140,7 +141,7 @@ Optional browser desk:
     p.add_argument('--output', type=Path, help='new JSON file for solved pages before painting')
     p = commands.add_parser('skill', allow_abbrev=False, help='read or export the portable Tinghua agent skill')
     p.add_argument('--export', type=Path, help='create a new skill directory, e.g. ./skills/tinghua')
-    p = commands.add_parser('guide', help='offline help: start (English), practice (中文), passes, pace, continuity, observation')
+    p = commands.add_parser('guide', help='offline help: start (English), practice (中文), passes, pace, continuity, observation, motion')
     p.add_argument('material', nargs='?', choices=sorted(_TOPICS.union(atelier.STUDIOS)))
     p.add_argument('--export', type=Path, help='new folder for one painting lesson (see guide practice)')
     p.add_argument('--references', type=Path, help='optional local originals pack root, requires --export')

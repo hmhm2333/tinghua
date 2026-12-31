@@ -1,0 +1,53 @@
+# 听画 · 从已观察的原画计算候选
+
+先读 `tinghua guide observation`。Astra 观察原相和上一张，决定这次谁主动、作用到谁、哪些形和连接要重起。看不准时按权限主动查同类视觉原相，仍缺依据就补画、停留或跳过。确定关系之后，试能满足需要的最简单解法。每个曝光用完整源笔从空纸重演，保存候选和采纳理由。
+
+## 同一组源笔
+
+下面用两张石墨稿示范相同笔迹的平移。换成自己的画时用 `Work.open(path)` 读回原画。源稿必须只含独立落笔动作，画布、笔序、身份、材料、压力和采样对应保持一致。可选 owners 之外的笔在各原画之间必须相同。若有新画的形、换层或笔数改变，分段或使用完整面稿。不要伪造同名笔来通过检查。
+
+```python
+from tinghua.motion import SourceTake
+from tinghua.painting import Painting
+from tinghua.frames import redraw
+from pathlib import Path
+
+a = Painting("graphite", 128, 96)
+b = Painting("graphite", 128, 96)
+a.stroke("hb", None, [18, 32, 29, 26, 47, 31], 1., .6, owner="leaf", id="vein")
+b.stroke("hb", None, [30, 38, 41, 32, 59, 37], 1., .6, owner="leaf", id="vein")
+take = SourceTake({0: a, 6: b}, owners={"leaf"})
+take.draw(3).save(Path("middle.th"), intent="检查叶脉位置")
+redraw(Path("leaf-take"), len(take.query), take.draw)
+```
+
+原画编号从零开始时可直接把 draw 传给 redraw。其他起点用 `lambda i: take.draw(int(take.query[i]))`。输出目录使用新路径。默认 linear 只做对应插值。源笔的半宽按其原有独立采样线性过渡，求解器返回的逐点宽度只用于数值层检查。笔序、颜色、压力、随机种子均取自原稿。换画具时另备对应的源笔模板，用 transfer 迁移坐标，复看覆盖和出界。
+
+## 从已有资料选一个求解器
+
+基础接口只需 NumPy。下表的数值扩展使用现有的 atelier 可选依赖。给 SourceTake 增加 `solver=函数`，不用改画法。这些函数位于 tinghua.motion 下。
+
+|已知条件|入口和取舍|
+|---|---|
+|简单的平移或短距离变化|linear。转角大时留意笔长缩短。|
+|节奏未知，几张原画可读出旋转或往复|harmonic.predict 分离整体转动、笔内转动和周期。field.predict 还试衰减、冲量与两种频率。只在有观测支持时采用。|
+|至少四张对应稿，分段缓入缓出|articulate.predict 尝试共刚分块与角度约束，适合干净稿和取整稿。poses.grouped 从点间距离估支点，试局部重描。poses.flexible 给未识别为刚体的部分补柔性形变，试复杂排线。三者都可能误认连接。|
+|明确的抛体和固定法向|contact.observe 可报告冲量时刻和 unresolved。contact.rebound 需给出法向、误差容限和压缩画法，返回位置、宽度和报告。bounce.fit 仅用于已知单次弹跳的一批高度读数，须再检查残差。|
+
+自定义函数接收 keys、xy、width、offsets、query 五个同名参数。K 张稿，P 个点，Q 个查询时刻。xy 形状为 (K,P,2)，width 为 (K,P)，offsets 给每笔首下标并以 P 收尾。返回 (Q,P,2) 位置与 (Q,P) 正半宽。输入只读，原画位置必须原样返回。field.predict、articulate.predict 可用 `functools.partial(fn, device="gpu")` 选择 OpenCL。只有部分计算在 GPU，默认 CPU，无自动切换。
+
+接点通过 `SourceTake(..., junctions=[(i,j)])` 指定，i、j 是活动笔群展平后的点号。仅供已确认不能分离的点对。junctions.suggest 只能指出持续重合的候选。若原画不支持连接，重新观察。
+
+## 一张完整画和几张引导稿
+
+`GuideTake(complete, exposure, active_ids, guides, guide_solver=grouped)` 的 complete 是完整画，exposure 是它所在的原画格号，guides 是格号到稀疏画稿的映射。每张引导稿只含同样的至少三笔，按 active_ids 中的相对顺序排列，在完整画格与原笔逐项一致。引导笔固定笔宽。先用 guide_solver 得到引导轨迹，再由默认 guided.predict 把其余笔分配到可能的运动区域。可传 solver 替换第二步。检查交叉处的细笔是否跟错对象，特别是支架与弹簧、船舱与帆。必要时把错跟的笔加入引导稿。
+
+## 可以重新起形的面稿
+
+- 继续使用 inbetween.Take 或 `tinghua between` 处理普通面稿。以下扩展读写 inbetween.freeze 生成的可编辑页面。用 thaw 读回，再用原画法重算可见笔、填色和遮挡。
+- 一张有一个孔的完整面与另一张由两条直缝连接的两片互换时，试 `weave.weave(left, right, fractions, material="band", part="other")`。作者确认两个名字属于同一材料，整环每圈一条路径，分片按轮廓、缝、轮廓、缝排列。其余面各有一圈。换层的时间只是一项建议。
+- 有一张新起形，先用 `g = observe(raw, aliases={"other":"band"}, materials=["band"])` 取材料外圈和可选内孔的等弧长点。再用 `revise(pages, g, at=t, aliases={"other":"band"}, solver="outline")`。pages 是严格递增的 (归一化时间, 页面) 列表，包含 0 到 1 之间的观测时刻 t。返回相同结构的新稿。存在的 0、1 端稿锁定。修订是拟合，观测格也需复看。需要逐笔锁定的原画应切成两段。
+- outline 适合可信轮廓。calibrated 按估测误差限制形变，适合平常抖动。rough 额外处理异常点和时序不确定。三者共享相邻轮廓配准和薄板样条传播，可选 device="gpu"。自定义 solver(track, guides, *, at) 收到一个材料的 (时间, 轮廓列表, 全部笔点) 序列与观测轮廓，返回每格一个同形 float64 坐标数组。禁止同一材料同点裂开。
+- 已知材料身份直接沿用。只有孤立线稿时，regions.partition 用布尔白纸掩膜做四连通分区，保留外围白纸。先辨认背景并标零，缺口可能让两个区域误连。缺失时 regions.suggest(previous,current) 可从两张等大、以零为背景的整数分区图，提出目标编号与旧编号的候选对。零表示未知。新露出的面尤其容易误认，不自动传色。
+
+试画后看全幅、细节和前后格。关系变化和遮挡揭示始终由 Astra 判断。可交给 sequence.propose 记录候选，确认后再 accept。

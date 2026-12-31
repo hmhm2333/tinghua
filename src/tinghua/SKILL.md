@@ -25,7 +25,7 @@ Use the installed Tinghua engine. After upgrading, refresh this text with `tingh
 
 ## Decide what to observe
 
-Use generic public queries without sending the artwork. Record the source, relevant view or time and what changed. Separate visible evidence from inference. Use computation for shared edges, holes, gaps, visibility, fill paths and material detail. See `tinghua guide observation` for the Chinese workflow and runnable example.
+Use generic public queries without sending the artwork. Record the source, relevant view or time and what changed. Separate visible evidence from inference. Use computation for shared edges, holes, gaps, visibility, fill paths and material detail. For editable motion use `tinghua guide motion` to select a solver by the available observations. Prefer the simplest adequate solver. Confirm material membership and joins before applying constraints. Review each reveal. See `tinghua guide observation` for the Chinese workflow and runnable example.
 
 ## Make and check marks
 

@@ -163,6 +163,8 @@ seq.verify_history(["take1", "take2"], log)
 
 ## Observing between drawings
 
+Run `tinghua guide motion` for editable source interpolation, sparse guides, loop corrections, explicit junctions and optional motion solvers. Choose the lightest method that preserves the observed relationships. See [motion](src/tinghua/guides/MOTION.md) and [local acceleration](extensions/README.md).
+
 Run `tinghua guide observation` for the procedure, including still work, reference search in the host and a minimal input generator. Run `tinghua between keys.json` for JSON diagnostics. Add `--output pages.json` for proposed geometry. A request contains `count`, `keys` (a list of objects with integer `frame` and `faces` from `freeze`), and optional `hold` indices. The CLI takes up to 8 MiB and 4096 exposures per request. An unresolved interval is reported in `blocked` and cannot be exported. Inspect candidates before accepting anything.
 
 The NumPy path uses ordered `tinghua.topology.Face` values, each with named identity, closed contours of `Line` edges and optional internal lines. A seam has straight, reversed counterparts. `visible`, `clip`, `Face.distance` and `Face.spans` operate in paper units independently of the brush. A line on disk is [points, style, width, seam]. Use `Line.pen_paths()` for flattened coordinates respecting the 32-point limit and minimum spacing of `Canvas.mark`. See `examples/paper_window.py` for a complete inspection and replay. Stroke footprints, material response, depth decisions and pose remain with the painter.
