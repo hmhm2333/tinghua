@@ -116,3 +116,32 @@ middle = styled.draw(3)
 - 已知材料身份直接沿用。只有孤立线稿时，regions.partition 用布尔白纸掩膜做四连通分区，保留外围白纸。先辨认背景并标零，缺口可能让两个区域误连。缺失时 regions.suggest(previous,current) 可从两张等大、以零为背景的整数分区图，提出目标编号与旧编号的候选对。零表示未知。新露出的面尤其容易误认，不自动传色。
 
 试画后看全幅、细节和前后格。关系变化和遮挡揭示始终由 Astra 判断。可交给 sequence.propose 记录候选，确认后再 accept。
+
+## 同一张材料面承载多支笔
+
+有材料坐标、支点或力的依据时，可以先求出共享的面，再按观察角度重画。画风、笔序、视角、主动形变的选择留给创作者。投影相交不能单独决定缝合。用 Band 保存静止与当前三维网格，Skin 只沿 Seam 指定的成对边连接。Skin.distances 是沿网格边的最短路，lift 按这个距离提拉。可用 to_data 和 from_data 保存与恢复。
+
+下面是一张一角固定的小样。给每支笔保存一串材料坐标，分开记录哪个面、笔序和笔法。更换画风可以整组换笔。
+
+```python
+from tinghua.motion import solve_material
+w = {
+    "rows": 2, "cols": 2, "periodic": False,
+    "points": [[x,y,z] for z in (0,.03) for y in (0,1) for x in (0,1)],
+    "mass": [1.]*8, "fps": 30, "seconds": .2, "cycles": 6, "substeps": 4,
+    "gravity": [0,-2,0], "damping": 1.,
+    "pins": [{"ids":[2,6],"until":1., "shift":[[[0,0]],[[0,0]],[[0,0]]]}],
+    "material": {"stretch":2e-7,"diagonal":1e-5,"through":1e-7,"shear":3e-7},
+    "drive": [],
+}
+track = solve_material(w, device="cpu")
+bad = track.inverted().any(axis=(1,2,3,4))
+skin = track.skin(3, 1)
+xyz = track.sample([[.1,.25],[.4,.5],[.72,.8]], 1, device="cpu")
+```
+
+- 数组 positions 顺序为帧、层、行、列、xyz。第 0 帧给出静止度量。两层质量均为正值。材料四项为轴向、对角、厚度与跨层斜撑的柔度。每项非负，越小越硬。统一模型单位，时间用秒。点编号按层、行、列展开。
+- UV 为归一化行与列，周期列首尾相接。sample 返回每帧每个笔迹采样点的三维位置。Skin 采用反向列序来对齐三角形，对应 skin.point("sheet", 1-v, u)。每层独立成面，跨层约束保留厚度。周期网格至少三列。
+- pins 的 shift 是相对初始位置的 xyz 三条时间曲线。各曲线以递增的 [时刻,数值] 给出，区间内平滑过渡。drive 的每项含 wave 曲线与逐顶点的 u、v 两个自然长度相对变化数组。可选 wind 含 x、y、z 曲线及 normal、skin 阻力系数。可选 ground 含 y、mu，另需 material.pad。自由刚体、布料自碰撞和自动防翻面尚未接入。
+- solve_material 与 sample 可显式选 device="gpu"，需要 OpenCL 双精度。求解每张面用一个工作组，独立约束同批并行。小网格上先实测速度。三角形用 track.faces(layer) 取回。正交投影后可调用 tinghua.motion.visible_samples(笔点,遮挡三角形)，两者都按帧排列，最后一维是画面 x、y 和朝向观察者递增的深度。此项仅 GPU。按连续可见点拆分笔，短到无法落笔的部分另作判断。遮挡边界和粗笔覆盖需复看。
+- inverted 是两层每个单元四角的有向体积符号检查。标出的格子要重新判断连接和显示哪一面，不能直接延用旧纹理。通过检查仍可能存在穿插。最后从材料坐标生成本格完整源笔，逐格回放。
