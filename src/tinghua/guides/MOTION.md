@@ -21,7 +21,27 @@ take.draw(3).save(Path("middle.th"), intent="检查叶脉位置")
 redraw(Path("leaf-take"), len(take.query), take.draw)
 ```
 
-原画编号从零开始时可直接把 draw 传给 redraw。其他起点用 `lambda i: take.draw(int(take.query[i]))`。输出目录使用新路径。默认 linear 只做对应插值。源笔的半宽按其原有独立采样线性过渡，求解器返回的逐点宽度只用于数值层检查。笔序、颜色、压力、随机种子均取自原稿。换画具时另备对应的源笔模板，用 transfer 迁移坐标，复看覆盖和出界。
+原画编号从零开始时可直接把 draw 传给 redraw。其他起点用 `lambda i: take.draw(int(take.query[i]))`。输出目录使用新路径。默认 linear 只做对应插值。源笔的半宽按其原有独立采样线性过渡，笔序、颜色、压力、随机种子均取自原稿。
+
+## 先认笔和联动关系，再换画法
+
+Astra 按观察选活动源笔，判断哪些笔会联动。默认同一 owner 内计算。画稿可能按绘制部件命名，同一株植物的花、茎、叶就可能有三个 owner。确认它们联动时，用 groups 给每支活动笔指定组名，不必改原稿。不同物体交叉时应分组。分组限定可以相互借力的范围，组内可以相对变形。画面上暂时重合不足以确认永久接点。
+
+每笔用原画上的纵向弧长比例 u 和横向位置 v 定位。v 从 -1 到 1，两侧是结构边界。sections 指定画纸单位下的结构半宽，可用正数、每个路径点的值或 SourceTake 每张原画各一行。默认 1 是中性的局部坐标尺度。结构半宽不会随换笔刷而变化。真实墨迹可越出这个带状面，急弯、透视缩短和自相交要复看。退化或折返导致方向不明时补画。
+
+```python
+take = SourceTake({0: a, 6: b}, groups={"vein": "leaf"}, sections={"vein": [1, 2, 1]})
+strip = take.surface("vein")
+left, right = strip.edges()
+uv = [[.1, .5], [.4, .8], [.9, .5]]
+oil = Painting("wet-oil", 128, 96)
+oil.stroke("折", "#355542", a.actions[0]["xy"], 2, .6, id="vein", owner="leaf")
+oil.stroke("挑", "#afca79", strip.trace(uv)[0].ravel().tolist(), .6, .5, id="light", owner="leaf")
+styled = take.bind(oil, paths={"light": ("vein", uv)})
+middle = styled.draw(3)
+```
+
+模板对齐完整原画。可以调换落笔顺序，同名笔沿用原路径，拆笔、重采样和附加纹理用 paths 声明母笔与局部坐标。每支活动笔必须被覆盖。模板其余笔固定在纸上，别遗漏应联动的纹理。bind 使用模板自己的笔宽、压力、颜料与笔序，动态笔宽另由原稿 draw 保留。换风格后逐格从空纸重画，分别复核运动、可读性与遮挡。新画稿改变了形体关系或没有对应依据时，另起原画。
 
 ## 从已有资料选一个求解器
 
@@ -34,13 +54,13 @@ redraw(Path("leaf-take"), len(take.query), take.draw)
 |至少四张对应稿，分段缓入缓出|articulate.predict 尝试共刚分块与角度约束，适合干净稿和取整稿。poses.grouped 从点间距离估支点，试局部重描。poses.flexible 给未识别为刚体的部分补柔性形变，试复杂排线。三者都可能误认连接。|
 |明确的抛体和固定法向|contact.observe 可报告冲量时刻和 unresolved。contact.rebound 需给出法向、误差容限和压缩画法，返回位置、宽度和报告。bounce.fit 仅用于已知单次弹跳的一批高度读数，须再检查残差。|
 
-自定义函数接收 keys、xy、width、offsets、query 五个同名参数。K 张稿，P 个点，Q 个查询时刻。xy 形状为 (K,P,2)，width 为 (K,P)，offsets 给每笔首下标并以 P 收尾。返回 (Q,P,2) 位置与 (Q,P) 正半宽。输入只读，原画位置必须原样返回。field.predict、articulate.predict 可用 `functools.partial(fn, device="gpu")` 选择 OpenCL。只有部分计算在 GPU，默认 CPU，无自动切换。
+自定义函数接收 keys、xy、width、offsets、query 五个同名参数。K 张稿，P 个点，Q 个查询时刻。xy 形状为 (K,P,2)，width 为 (K,P) 的结构半宽，offsets 给每笔首下标并以 P 收尾。返回 (Q,P,2) 位置与 (Q,P) 正半宽。输入只读，原画位置和结构半宽必须原样返回。take.input["width"] 仅记录画稿笔宽供核对，数值扩展经宿主收到的是组内结构半宽。field.predict、articulate.predict 可用 `functools.partial(fn, device="gpu")` 选择 OpenCL。只有部分计算在 GPU，默认 CPU，无自动切换。
 
-接点通过 `SourceTake(..., junctions=[(i,j)])` 指定，i、j 是活动笔群展平后的点号。仅供已确认不能分离的点对。junctions.suggest 只能指出持续重合的候选。若原画不支持连接，重新观察。
+接点优先用 `SourceTake(..., junctions=[(("tip", 0), ("stem", 1))])` 按笔名与从零起的路径点号指定，兼容原展平点号。仅供已确认不能分离的点对。junctions.suggest 只能指出持续重合的候选。若原画不支持连接，重新观察。
 
 ## 一张完整画和几张引导稿
 
-`GuideTake(complete, exposure, active_ids, guides, guide_solver=grouped)` 的 complete 是完整画，exposure 是它所在的原画格号，guides 是格号到稀疏画稿的映射。每张引导稿只含同样的至少三笔，按 active_ids 中的相对顺序排列，在完整画格与原笔逐项一致。引导笔固定笔宽。先用 guide_solver 得到引导轨迹，再由默认 guided.predict 把其余笔分配到可能的运动区域。可传 solver 替换第二步。检查交叉处的细笔是否跟错对象，特别是支架与弹簧、船舱与帆。必要时把错跟的笔加入引导稿。
+`GuideTake(complete, exposure, active_ids, guides, guide_solver=grouped)` 的 complete 是完整画，exposure 是它所在的原画格号，guides 是格号到稀疏画稿的映射。每张引导稿包含相同的引导笔，每个需要推算其余笔的组至少三支引导笔，全部给出的组直接采用对应轨迹。引导笔按 active_ids 中的相对顺序排列，在完整画格与原笔逐项一致。引导笔固定笔宽。先用 guide_solver 得到引导轨迹，再由默认 guided.predict 把其余笔分配到可能的运动区域。可传 solver 替换第二步。检查交叉处的细笔是否跟错对象，特别是支架与弹簧、船舱与帆。必要时把错跟的笔加入引导稿。
 
 ## 可以重新起形的面稿
 

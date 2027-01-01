@@ -134,7 +134,7 @@ def _orient(A, B, R, S, source, target):
     if source and target:
         x, u = desc(source, A)
         y, v = desc(target, B)
-        cost = _angles(x, y, u, v, source, target, rot, cost, prior)
+        cost = _angles(x, y, u, v, rot, cost, prior)
     else:
         cost += prior
     k = int(np.argmin(cost))
@@ -158,52 +158,36 @@ def _grid(v, off, grid):
     return np.array([np.interp(h, s[:l], w[:l]) for l, h, s, w in zip(n, q, length, z)])
 
 
-def _angles(x, y, u, v, source, target, rot, cost, prior):
+def _angles(x, y, u, v, rot, cost, prior):
     """Exact shortlist for the cyclic fit. Unvisited angles cannot win."""
     m, n = len(x), len(y)
-    la = np.log([l[2] for l in source])
-    lb = np.log([l[2] for l in target])
-    sa = [l[1] for l in source]
-    sb = [l[1] for l in target]
-    labels = {s: i for i, s in enumerate(dict.fromkeys(sa + sb))}
-    penalty = 0.14 * np.not_equal.outer([labels[s] for s in sa], [labels[s] for s in sb]) + 0.07 * abs(
-        np.subtract.outer(la, lb)
-    )
     weight = min(0.47, 0.13 + 0.07 * min(m, n))
     if m * n < 640:
         for k in range(0, len(rot), 16):
             z = rot[k : k + 16, None, None]
-            D = abs(z * x[:, None] - y) ** 2 + penalty
+            D = abs(z * x[:, None] - y) ** 2
             D += 0.19 * np.minimum(abs(z * u[:, None] - v) ** 2, abs(z * u[:, None] + v) ** 2)
             D = np.minimum(D, 0.47)
             cost[k : k + 16] += weight * (D.min(1).mean(1) + D.min(2).mean(1))
         return cost + prior
 
-    # A Euclidean lower bound on the ink cost. Same-style points are
-    # in the same bucket. For all other styles use at least the 0.14
-    # penalty. |log ratio| >= log ratio squared / largest possible gap.
+    # A lower bound from the stroke centres alone. A new brush or palette
+    # must not rotate the underlying shape.
     from scipy.spatial import cKDTree
 
-    F = np.sqrt(0.07 / max(np.ptp(np.r_[la, lb]), 1.0e-10))
-    style = labels
-
-    def cloud(z, l, s):
-        return np.column_stack((z.real, z.imag, F * (l - la[0]), np.array([style[k] for k in s], float)))
-
-    X = cloud(x, la, sa)
-    Y = cloud(y, lb, sb)
+    X = np.column_stack((x.real, x.imag))
+    Y = np.column_stack((y.real, y.imag))
     tx, ty = cKDTree(X, leafsize=12), cKDTree(Y, leafsize=12)
 
     def lower(P, other, a, rows):
         sub = P[rows]
         p = a[:, None] * (sub[:, 0] + 1j * sub[:, 1])
-        pts = np.empty((len(a), len(rows), 4))
+        pts = np.empty((len(a), len(rows), 2))
         pts[:, :, 0] = p.real
         pts[:, :, 1] = p.imag
-        pts[:, :, 2:] = sub[:, 2:]
         if len(other.data) <= 128:
             # Small blocks are faster as one dense reduction.
-            D = cdist(pts.reshape(-1, 4), other.data, "sqeuclidean")
+            D = cdist(pts.reshape(-1, 2), other.data, "sqeuclidean")
             return np.minimum(D.min(1), 0.14).reshape(p.shape).sum(1)
         dist = other.query(pts, distance_upper_bound=0.375)[0]
         return np.minimum(dist * dist, 0.14).sum(axis=1)
@@ -219,7 +203,7 @@ def _angles(x, y, u, v, source, target, rot, cost, prior):
         z = rot[i]
         a, b = z * x, z * u
         if m * n < 15000:
-            D = abs(a[:, None] - y) ** 2 + penalty
+            D = abs(a[:, None] - y) ** 2
             D += 0.19 * np.minimum(abs(b[:, None] - v) ** 2, abs(b[:, None] + v) ** 2)
             D = np.minimum(D, 0.47)
             val = D.min(0).mean() + D.min(1).mean()
@@ -228,14 +212,12 @@ def _angles(x, y, u, v, source, target, rot, cost, prior):
             # upper bounds. All remaining contenders are selected with a
             # strict rounding margin, then recomputed in complex128.
             M = cdist(a.view(float).reshape(-1, 2), y.view(float).reshape(-1, 2), "sqeuclidean")
-            M += penalty
 
             def price(i, j):
                 p = b[i]
                 q = v[j]
                 return (
                     abs(a[i] - y[j]) ** 2
-                    + penalty[i, j]
                     + 0.19 * np.minimum(abs(p - q) ** 2, abs(p + q) ** 2)
                 )
 
@@ -619,12 +601,7 @@ def _prepare(source, target, guide):
         closed2 = np.array([z[0] == z[-1] for z in end])
         qc = query.mean(1)
         hc = hits.mean(1)
-        lx = np.log([l[2] for l in source])
-        ly = np.log([l[2] for l in target])
         fwd = np.ones((m, n), bool)
-        styles = {s: i for i, s in enumerate(dict.fromkeys(l[1] for l in source + target))}
-        sx = np.array([styles[l[1]] for l in source], np.int32)
-        sy = np.array([styles[l[1]] for l in target], np.int32)
         has_closed = closed1.any() and closed2.any()
         if has_closed:
             loop_pairs = np.zeros((m, n), bool)
@@ -636,11 +613,7 @@ def _prepare(source, target, guide):
             distance = cdist(Q[sl], H)
             denom = scale + 0.10 * np.sqrt(len1[sl] * len2)
             length = np.abs(np.log((len1[sl] + 0.3) / (len2 + 0.3)))
-            style = sx[sl, None] != sy
-            widths = abs(lx[sl, None] - ly)
-            feasible = (
-                distance / denom + 0.57 * length + 0.83 * style + 0.43 * widths <= reject + 1.0e-10
-            )
+            feasible = distance / denom + 0.57 * length <= reject + 1.0e-10
             if has_closed:
                 cyclic = (
                     closed1[sl, None]
@@ -666,8 +639,6 @@ def _prepare(source, target, guide):
             C[ii, j] = (
                 np.minimum(f, r) / len(u) / denom[i, j]
                 + 0.57 * length[i, j]
-                + 0.83 * style[i, j]
-                + 0.43 * widths[i, j]
             )
         if has_closed and loop_pairs.any():
             h = np.arange(64) / 64
@@ -696,8 +667,6 @@ def _prepare(source, target, guide):
                 C[i, j] = (
                     val * len(u) / len(u) / (scale + 0.10 * np.sqrt(len1[i, 0] * len2[j]))
                     + 0.57 * length
-                    + 0.83 * (sx[i] != sy[j])
-                    + 0.43 * abs(lx[i] - ly[j])
                 )
         rows, cols = linear_sum_assignment(cost)
         for i, j in zip(rows, cols):

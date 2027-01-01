@@ -54,7 +54,10 @@ class Bundle:
         self.axisgap = abs(self.axis[:, None] - self.axis[ids])
         self.dwidth = abs(np.log((self.width[:, None] + 0.01) / (self.width[ids] + 0.01)))
         self.dlen = abs(np.log((self.length[:, None] + 0.5) / (self.length[ids] + 0.5)))
-        self.dnum = abs(np.log(n[:, None] / n[ids]))
+        # Excess arc over chord reflects bending without using the number of
+        # control points as evidence for material membership.
+        bend = 1.0 - abs(self.dir)
+        self.dbend = abs(bend[:, None] - bend[ids])
         # Departure from the rigid continuations of each guide
         dr = c[:, None, :] - c[:, :, None] - r[:, :, None] * (c[0, None, :] - c[0, :, None])
         self.breaks = np.mean(abs(dr) ** 2, axis=0) ** 0.5
@@ -153,7 +156,7 @@ def affiliation(a, clash):
     # path support and similarities of local brush marks.
     scale = a.scale
     wh = np.exp(-4 * a.dwidth)
-    agree = np.exp(-0.9 * a.dlen - 0.8 * a.dnum - 1.7 * a.dwidth)
+    agree = np.exp(-0.9 * a.dlen - 0.8 * a.dbend - 1.7 * a.dwidth)
     alike = np.exp(-1.4 * a.first - 0.8 * a.axisgap)
     style = 0.35 * wh + 0.4 * agree + 0.25 * alike + 1.45 * agree * alike
     base = (0.43 * a.a + 0.36 * a.avg + 0.14 * a.dc + 0.07 * a.least) / scale
@@ -181,7 +184,7 @@ def stylemap(a, clash):
     # notions of neighborhood. Infer orientation and style relevance only
     # when supported by correspondences.
     core = (0.58 * a.a + 0.42 * a.avg) / a.scale
-    length = np.minimum(1.0, a.dlen) + 0.55 * a.dnum
+    length = np.minimum(1.0, a.dlen) + 0.55 * a.dbend
     width = np.minimum(1.0, 2 * a.dwidth)
     shape = 0.46 * a.axisgap + 0.54 * a.first
     spaces = [
@@ -199,7 +202,7 @@ def stylemap(a, clash):
         core + 0.45 * length,
         core + 0.72 * width,
         core + 0.39 * (length + width + shape),
-        core + 0.6 * (length + width + shape) + 0.35 * (a.dnum > 0),
+        core + 0.6 * (length + width + shape) + 0.35 * (a.dbend > 0.1),
     ]
     M = np.asarray(spaces)
     D = M[:, a.ids, :].copy()
@@ -375,7 +378,7 @@ def finish(a, cur):
 
 
 def predict(xy, width, offsets, guides, tracks):
-    """Recover xy paths from the initial material strokes and sparse guides."""
+    """Recover paths from sparse guides. Width here is structural span, never brush size."""
     a = Bundle(
         np.asarray(xy, dtype=float),
         np.asarray(width, dtype=float),

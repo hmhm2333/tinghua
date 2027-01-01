@@ -163,7 +163,7 @@ seq.verify_history(["take1", "take2"], log)
 
 ## Observing between drawings
 
-Run `tinghua guide motion` for editable source interpolation, sparse guides, loop corrections, explicit junctions and optional motion solvers. Choose the lightest method that preserves the observed relationships. See [motion](src/tinghua/guides/MOTION.md) and [local acceleration](extensions/README.md).
+Run `tinghua guide motion` for editable source interpolation, sparse guides, loop corrections, explicit junctions and optional motion solvers. Choose the lightest method that preserves the observed relationships. Check motion groups independently of drawing owners. Keep brush sizes out of motion and bind extra marks to their parent strokes. See [motion](src/tinghua/guides/MOTION.md) and [local acceleration](extensions/README.md).
 
 Run `tinghua guide observation` for the procedure, including still work, reference search in the host and a minimal input generator. Run `tinghua between keys.json` for JSON diagnostics. Add `--output pages.json` for proposed geometry. A request contains `count`, `keys` (a list of objects with integer `frame` and `faces` from `freeze`), and optional `hold` indices. The CLI takes up to 8 MiB and 4096 exposures per request. An unresolved interval is reported in `blocked` and cannot be exported. Inspect candidates before accepting anything.
 

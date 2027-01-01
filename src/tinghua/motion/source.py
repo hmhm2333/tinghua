@@ -13,6 +13,7 @@ from tinghua.topology import NeedsDrawing
 from tinghua.work import Work
 
 from ._arrays import validate
+from .surface import SurfaceTake, _gather, _group_indices, _sections, _links
 
 
 def _blend(keys, values, query):
@@ -54,7 +55,7 @@ def _rest(row):
     return encode({k: v for k, v in row.items() if k not in ("xy", "w")})
 
 
-class SourceTake:
+class SourceTake(SurfaceTake):
     """Unchanged pose topology, explicit order and keyed widths.
 
     Supply a sequence of native drawings with the same ordered contact IDs.
@@ -63,10 +64,12 @@ class SourceTake:
     independent of the number and spacing of its XY control points.
     """
 
-    def __init__(self, drawings, *, owners=None, solver=linear, junctions=()):
+    def __init__(self, drawings, *, owners=None, solver=linear, junctions=(),
+                 groups=None, sections=None):
         keys = sorted(drawings)
         if len(keys) < 2 or keys[0] < 0 or not all(type(k) is int for k in keys):
             raise ValueError("two or more distinct, nonnegative exposure indices")
+        self.anchor = keys[0]
         self.keys = np.asarray(keys)
         self.query = np.arange(keys[0], keys[-1] + 1)
         self.original = {k: deepcopy(painting(drawings[k])) for k in keys}
@@ -112,6 +115,7 @@ class SourceTake:
             xy.append(np.vstack(points))
             widths.append(values)
             samples.append(samples_at_key)
+        # Original sampled brush profiles remain available for existing exporters.
         self.input = dict(
             keys=self.keys,
             xy=np.array(xy),
@@ -121,26 +125,42 @@ class SourceTake:
         )
         for array in self.input.values():
             array.setflags(write=False)
-        points, sw = solver(**self.input)
-        if (
-            points.shape != (len(self.query), self.offsets[-1], 2)
-            or sw.shape != points.shape[:2]
-            or not np.isfinite(points).all()
-            or not np.isfinite(sw).all()
-            or np.any(sw <= 0)
-        ):
+        self.ids = [ids[i] for i in self.indices]
+        self.owners = [base[i]["owner"] for i in self.indices]
+        self.groups = _group_indices(self.ids, self.owners, groups)
+        spans = _sections(self.ids, self.offsets, len(keys), sections)
+        # Keep sampled brush widths available for diagnostics. Only the declared
+        # cross-section belongs to the numerical domain.
+        points = np.empty((len(self.query), self.offsets[-1], 2))
+        sw = np.empty(points.shape[:2])
+        for group in self.groups:
+            at, cuts = _gather(self.offsets, group)
+            args = dict(keys=self.keys, xy=np.ascontiguousarray(self.input["xy"][:, at]),
+                        width=np.ascontiguousarray(spans[:, at]),
+                        offsets=cuts, query=self.query)
+            for a in args.values():
+                a.setflags(write=False)
+            pos, size = solver(**args)
+            if pos.shape != (len(self.query), len(at), 2) or size.shape != pos.shape[:2]:
+                raise NeedsDrawing("invalid solver result")
+            points[:, at] = pos
+            sw[:, at] = size
+        if not np.isfinite(points).all() or not np.isfinite(sw).all() or np.any(sw <= 0):
             raise NeedsDrawing("invalid solver result")
         if not np.array_equal(points[self.keys - keys[0]], self.input["xy"]):
             raise NeedsDrawing("solver moved an input drawing")
+        if not np.array_equal(sw[self.keys - keys[0]], spans):
+            raise NeedsDrawing("solver moved a material section at a key")
+        self.spans = sw
         if len(junctions):
             from .junctions import project
 
-            points, _ = project(points, self.offsets, self.keys - keys[0], junctions)
+            links = _links(junctions, self.ids, self.offsets)
+            points, _ = project(points, self.offsets, self.keys - keys[0], links)
         self.points = points
-        # Native profiles have their own knots. Solver widths are at XY samples.
+        # Keep independent brush knots. A material section lives on a path knot.
         self.halfwidth = _blend(self.keys, np.asarray(widths), self.query)
         self.halfwidth[self.keys - keys[0]] = widths
-        self.ids = [ids[i] for i in self.indices]
 
     def draw(self, i):
         if type(i) is not int or not self.keys[0] <= i <= self.keys[-1]:
@@ -210,16 +230,18 @@ def recover(xy, width, offsets, guides, tracks, index, *, solver):
     return result[np.argsort(order)]
 
 
-class GuideTake:
+class GuideTake(SurfaceTake):
     """One complete painting and an exposure sequence of guide-only drawings.
 
     The order of active_ids is the material solver's order. The complete
     drawing's own contact order is used when redrawing. The sparse pages
     must contain exactly the guided strokes, in the selected material order.
-    This first adapter is limited to fixed pressure, width and brush identity.
+    The spatial solver works within declared material groups. Template pressure,
+    brush width and style do not become motion features.
     """
 
-    def __init__(self, complete, exposure, active_ids, guides, *, solver=None, guide_solver=linear):
+    def __init__(self, complete, exposure, active_ids, guides, *, solver=None, guide_solver=linear,
+                 groups=None, sections=None):
         if solver is None:
             from .guided import predict as solver
         self.template = deepcopy(painting(complete))
@@ -229,28 +251,34 @@ class GuideTake:
         if type(exposure) is not int or exposure not in guides:
             raise ValueError("the complete pose must coincide with an observed guide drawing")
         self.anchor = exposure
-        self.guide = SourceTake(guides, solver=guide_solver)
-        self.query = self.guide.query
         canvas, material, rows = _rows(self.template)
-        if canvas != self.guide.canvas or material != self.guide.material:
-            raise NeedsDrawing("guide and finished sheet differ")
+        self.canvas = canvas
         lookup = {x["id"]: x for x in rows}
         if len(lookup) != len(rows) or not set(self.ids) <= set(lookup):
             raise NeedsDrawing("missing or repeated source marks")
-        positions = {name: i for i, name in enumerate(self.ids)}
-        if not set(self.guide.ids) <= set(self.ids):
+        self.owners = [lookup[name]["owner"] for name in self.ids]
+        self.groups = _group_indices(self.ids, self.owners, groups)
+        subset = [r["id"] for r in _rows(painting(guides[exposure]))[2]]
+        if not set(subset) <= set(self.ids):
             raise NeedsDrawing("guide outside moving strokes")
+        partial = {name: groups[name] for name in subset} if groups is not None else None
+        observed = {name: value for name, value in (sections or {}).items() if name in subset}
+        self.guide = SourceTake(
+            guides, solver=guide_solver, groups=partial, sections=observed
+        )
+        self.query = self.guide.query
+        if canvas != self.guide.canvas or material != self.guide.material:
+            raise NeedsDrawing("guide and finished sheet differ")
+        positions = {name: i for i, name in enumerate(self.ids)}
         selected = np.asarray([positions[name] for name in self.guide.ids])
-        if len(selected) < 3 or (np.diff(selected) <= 0).any():
-            raise ValueError("three or more guides in material order")
+        if (np.diff(selected) <= 0).any():
+            raise ValueError("give guides in material order")
         anchored = _rows(self.guide.original[exposure])[2]
         for name, row in zip(self.guide.ids, anchored):
             if encode(row) != encode(lookup[name]):
                 raise NeedsDrawing("the observed stroke differs at " + name)
-        if not np.array_equal(
-            self.guide.halfwidth, np.broadcast_to(self.guide.halfwidth[0], self.guide.halfwidth.shape)
-        ):
-            raise NeedsDrawing("guide widths have a separate animation")
+        if not np.all(self.guide.halfwidth == self.guide.halfwidth[0]):
+            raise NeedsDrawing("animated guide inking requires a separate drawing template")
         xy = []
         width = []
         for name in self.ids:
@@ -270,7 +298,27 @@ class GuideTake:
         )
         for array in self.input.values():
             array.setflags(write=False)
-        self.points = recover(**self.input, index=exposure - int(self.query[0]), solver=solver)
+        span = _sections(self.ids, self.offsets, 1, sections)[0]
+        self.spans = np.broadcast_to(span, (len(self.query), len(span)))
+        self.points = np.empty((*self.spans.shape, 2))
+        for group in self.groups:
+            local = np.flatnonzero(np.isin(selected, group))
+            at, cuts = _gather(self.offsets, group)
+            if len(local) < 3 and len(local) != len(group):
+                raise NeedsDrawing("need three guides within each partially observed material")
+            gi, _ = _gather(self.guide.offsets, local)
+            tracks = np.ascontiguousarray(self.guide.points[:, gi])
+            if len(local) == len(group):
+                self.points[:, at] = tracks
+                continue
+            data = dict(xy=self.input["xy"][at], width=span[at], offsets=cuts,
+                        guides=np.searchsorted(group, selected[local]), tracks=tracks)
+            for array in data.values():
+                array.setflags(write=False)
+            recovered = recover(**data, index=exposure-int(self.query[0]), solver=solver)
+            if recovered.shape != (len(self.query), len(at), 2):
+                raise NeedsDrawing("invalid material result")
+            self.points[:, at] = recovered
         m = np.concatenate([np.arange(self.offsets[g], self.offsets[g + 1]) for g in selected])
         if (
             self.points.shape != (len(self.query), self.offsets[-1], 2)
