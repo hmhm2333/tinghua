@@ -57,16 +57,20 @@ class MaterialTrack:
         ):
             raise ValueError("invalid two-layer material track")
 
+    def triangles(self):
+        """One layer, C-order node ids. Periodic grids have no seam duplicates."""
+        _, _, r, c, _ = self.positions.shape
+        i, j = np.indices((r - 1, c - 1 + int(self.periodic)), dtype=np.int32)
+        a = i * c + j
+        b = i * c + (j + 1) % c
+        return np.stack([a, a + c, b, b, a + c, b + c], -1).reshape(-1, 3)
+
     def faces(self, layer):
         """Visible geometry candidates [frame, triangle, corner, xyz] on one layer."""
         if layer not in (0, 1):
             raise ValueError("expected layer 0 or 1")
         f, _, r, c, _ = self.positions.shape
-        i, j = np.indices((r - 1, c - 1 + int(self.periodic)))
-        a = i * c + j
-        b = i * c + (j + 1) % c
-        ids = np.stack([a, a + c, b, b, a + c, b + c], -1).reshape(-1, 3)
-        return self.positions[:, layer].reshape(f, r * c, 3)[:, ids]
+        return self.positions[:, layer].reshape(f, r * c, 3)[:, self.triangles()]
 
     def skin(self, frame, layer):
         """Reversed columns preserve the solver diagonal. s=1-v, t=u."""
@@ -132,27 +136,11 @@ class MaterialTrack:
             raise ValueError("expected cpu or gpu")
         return np.einsum("fnkc,nk->fnc", p[:, indices], weights)
 
-    def inverted(self):
-        """Four corner tests per cell on both layers. True includes degeneracy."""
-        p = self.positions
-        if self.periodic:
-            p = np.concatenate((p, p[:, :, :, :1]), axis=3)
-        a, b, c, d = (
-            p[:, :, :-1, :-1],
-            p[:, :, 1:, :-1],
-            p[:, :, :-1, 1:],
-            p[:, :, 1:, 1:],
-        )
-        masks = []
-        for x, y, z in (
-            (b - a, c - a, a),
-            (d - c, c - a, c),
-            (b - a, d - b, b),
-            (d - c, d - b, d),
-        ):
-            det = (np.cross(x, y) * (z[:, 1] - z[:, 0])[:, None]).sum(-1)
-            masks.append(det * det[:1] <= 0)
-        return np.stack(masks, -1)
+    def inverted(self, *, device="cpu", orientation=1):
+        """Flag nonpositive oriented corners, including those at the initial time."""
+        from .checks import corner_check
+
+        return corner_check(self, device=device, orientation=orientation).values <= 0
 
 
 def _prepare(w):
@@ -290,10 +278,14 @@ def _small_kernel():
     return _Engine("motion/material.cl", defines=b"-DSMALL_SHEET")
 
 
-def solve_material(world, *, device):
+def solve_material(world, *, device, record_substeps=False):
     """Run the archived double-sheet world format. Select cpu or gpu explicitly."""
     p, control, ends, alpha, rest, spans, k, ring, air = _prepare(world)
     sub, cycles = world["substeps"], world["cycles"]
+    rate = world["fps"]
+    if record_substeps:
+        rate *= sub
+        sub = 1
     n = len(p)
     frames = len(control) // sub
     out = np.empty((frames + 1, n, 3))
@@ -339,7 +331,7 @@ def solve_material(world, *, device):
     return MaterialTrack(
         out.reshape(frames + 1, 2, world["rows"], world["cols"], 3),
         world["periodic"],
-        world["fps"],
+        rate,
         label,
     )
 

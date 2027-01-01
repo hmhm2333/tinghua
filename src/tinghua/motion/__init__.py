@@ -1,5 +1,7 @@
 """Editable motion candidates. Optional numerical methods load only on request."""
 
+from .checks import corner_check, fixed_crossings
+from .contact_check import contact_check, piercing_edges
 from .correction import observe, revise
 from .material import MaterialTrack, solve_material, visible_samples
 from .skin import Band, Seam, Skin
@@ -17,8 +19,12 @@ __all__ = [
     "SourceTake",
     "StrokeMotion",
     "StrokeSurface",
+    "contact_check",
+    "corner_check",
+    "fixed_crossings",
     "linear",
     "observe",
+    "piercing_edges",
     "revise",
     "solve_material",
     "transfer",

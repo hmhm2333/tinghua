@@ -142,6 +142,31 @@ xyz = track.sample([[.1,.25],[.4,.5],[.72,.8]], 1, device="cpu")
 
 - 数组 positions 顺序为帧、层、行、列、xyz。第 0 帧给出静止度量。两层质量均为正值。材料四项为轴向、对角、厚度与跨层斜撑的柔度。每项非负，越小越硬。统一模型单位，时间用秒。点编号按层、行、列展开。
 - UV 为归一化行与列，周期列首尾相接。sample 返回每帧每个笔迹采样点的三维位置。Skin 采用反向列序来对齐三角形，对应 skin.point("sheet", 1-v, u)。每层独立成面，跨层约束保留厚度。周期网格至少三列。
-- pins 的 shift 是相对初始位置的 xyz 三条时间曲线。各曲线以递增的 [时刻,数值] 给出，区间内平滑过渡。drive 的每项含 wave 曲线与逐顶点的 u、v 两个自然长度相对变化数组。可选 wind 含 x、y、z 曲线及 normal、skin 阻力系数。可选 ground 含 y、mu，另需 material.pad。自由刚体、布料自碰撞和自动防翻面尚未接入。
+- pins 的 shift 是相对初始位置的 xyz 三条时间曲线。各曲线以递增的 [时刻,数值] 给出，区间内平滑过渡。drive 的每项含 wave 曲线与逐顶点的 u、v 两个自然长度相对变化数组。可选 wind 含 x、y、z 曲线及 normal、skin 阻力系数。可选 ground 含 y、mu，另需 material.pad。求解过程中没有自由刚体、布料自碰撞响应和自动防翻面约束。
 - solve_material 与 sample 可显式选 device="gpu"，需要 OpenCL 双精度。求解每张面用一个工作组，独立约束同批并行。小网格上先实测速度。三角形用 track.faces(layer) 取回。正交投影后可调用 tinghua.motion.visible_samples(笔点,遮挡三角形)，两者都按帧排列，最后一维是画面 x、y 和朝向观察者递增的深度。此项仅 GPU。按连续可见点拆分笔，短到无法落笔的部分另作判断。遮挡边界和粗笔覆盖需复看。
 - inverted 是两层每个单元四角的有向体积符号检查。标出的格子要重新判断连接和显示哪一面，不能直接延用旧纹理。通过检查仍可能存在穿插。最后从材料坐标生成本格完整源笔，逐格回放。
+
+### 极端折叠与厚度候选
+
+先看原解。默认约定为列切向量叉乘行切向量指向第 1 层。反绕的整张材料传 orientation=-1，检查和重建沿用同一约定。inverted 不再以首帧的局部符号为准，首帧自身折坏也会被标出。固定边交叉时，先决定支点实际约束哪一层。仅在允许改变分层位置并能保留中面时，才考虑独立扩展。
+
+```python
+from tinghua.motion import corner_check, piercing_edges, fixed_crossings, contact_check
+from tinghua.motion.thickness import reconstruct
+
+path = solve_material(w, device="gpu", record_substeps=True)
+fixed = fixed_crossings(path, [i for pin in w["pins"] if pin["until"] >= 0 for i in pin["ids"]])
+local = corner_check(path, device="gpu")
+crossed = piercing_edges(path)
+audit = contact_check(path, method="additive")
+# 下面仅演示试算。正常轨迹可直接沿用 path。
+trial = reconstruct(path)
+review = corner_check(trial.track, device="gpu")
+contacts = contact_check(trial.track, method="tight")
+```
+
+- record_substeps 保存实际求解子步，fps 同比例提高。若最后只保留成片帧，还要复查抽取后各帧之间的直线路径。fixed_crossings 在指定 frame（默认 0）检查已固定且不共点的边界边对。固定点变化时传入该时刻有效的编号。
+- corner_check 的 values 按帧、层、行、列、角排列。非正表示退化或反向。lower 是相邻状态直线运动时所有角三次有向量的 Bernstein 系数下界。非正只提示复查。角检查不覆盖单元内部所有位置。支持 CPU 和双精度 OpenCL。piercing_edges 在 GPU 上为每条横穿三角形内部的边最多给出一个例证，列为帧、两点、三点。共面和擦边要另查。
+- 可选依赖 tinghua-engine[contact] 提供 CPU 上的 IPC Toolkit。contact_check 默认检查带侧壁的 shell。也可指定 surface 为 mid、inner、outer、layers。method=None 仅查静态，tight 或 additive 另查连续碰撞。intersections 记录静态相交帧。区间按起点编号，flagged 为初筛可疑，between 为细分中发现相交，unresolved 为仍未排除，skipped 为端点相交未查。clear 只针对实际检查的范围。细分不修改轨迹。此处只查材料自身。
+- reconstruct 独立调用，需双精度 OpenCL。对每对材料点保留中点，按相邻面法向和非关联三角形间距调整层方向和厚度。fraction 为厚度保留比例，clearance 为估计净空，cone_margin 为法向可行余量，weight 为方向调整权重。没有可行方向时停止。它不保证固定端点、外物接触、动力学或纹理正确。通过检查后再选用候选，重新计算遮挡并按材料坐标逐帧落笔。
+- 净空估计只提供局部候选。翻面数减少时，相交数仍可能增加。若允许压薄，可对整段使用不同的 clearance_factor 分别试算。较小的系数会收紧厚度上限。对每个结果独立检查角方向、帧间下界和封边后的连续相交，复查 fraction 的最小值和分布、支点与笔群。即使没有相交，压缩超过材料允许范围也要放弃。保留原解，避免逐帧换系数引发跳动。
