@@ -23,6 +23,35 @@ redraw(Path("leaf-take"), len(take.query), take.draw)
 
 原画编号从零开始时可直接把 draw 传给 redraw。其他起点用 `lambda i: take.draw(int(take.query[i]))`。输出目录使用新路径。默认 linear 只做对应插值。源笔的半宽按其原有独立采样线性过渡，笔序、颜色、压力、随机种子均取自原稿。
 
+## 逐笔控制形变、连接和节奏
+
+当一笔的弯曲、附着位置或局部节奏会影响动作时，在 SourceTake 中显式传入 motion。下面在上例的两张叶脉稿中各加一根支脉，根部在第一个控制点，沿主脉同一材料位置移动。两端的源稿保持原样。
+
+```python
+from copy import deepcopy
+from tinghua.motion import Attachment, StrokeMotion
+
+first, last = deepcopy(a), deepcopy(b)
+for sheet, x, y in [(first, 18, 32), (last, 30, 38)]:
+    sheet.stroke("hb", None, [x, y, x + 6, y + 9, x + 11, y + 12],
+                 .7, .6, owner="leaf", id="branch")
+spec = StrokeMotion(
+    shapes={"branch": .6},
+    rates={"branch": {6: .5}},
+    attachments=(Attachment("branch", "vein", u=0., radius=10),),
+    device="cpu",
+)
+trial = SourceTake({0: first, 6: last}, motion=spec)
+print(trial.folds, trial.contacts)
+middle = trial.draw(3)
+```
+
+- strength 是所有活动笔的默认形状权重，shapes 按笔覆盖。0 为逐点保形三次插值，1 为按笔段长度与展开方向重建并对齐控制点均值，中间值混合两种结果。段转过半圈或视角变化导致真实缩短时，复查中间画，必要时补原画。权重高的笔可能带偏端点。
+- rates 按笔名和原画格号给出局部进度的导数，范围 0 到 2。默认 1 让进度照常通过，0 在该格停速。位置插值本身也可能在极值处减速。只为交代形状添加原画时，无须自动加停顿。停留多格仍由曝光安排。原生画具宽度维持原有线性过渡。
+- Attachment 从子笔首端或末端（end=-1）接向母笔。u 取母笔首张原画归一化弧长上的位置。滑动时给出覆盖 active 首尾的 {格号: u}，沿该材料路径线性滑动。active=(起格, 末格) 含两端，默认全段。offset 为纸面方向的固定偏移。修正沿子笔弧长平滑减弱，到 radius 纸面单位归零。仅修改中间画，原画不合时需重画。支持有向链，每格一支子笔只接一个目标，循环关系不支持。contacts 逐项给出格号、子笔、修正前后距离。
+- 四角有向面积非正时，folds 逐项报告格号、笔名、从零起算的小面号、修正前最小有向面积、是否修复。repair 默认开启，只在中间画局部收窄结构截面，保持中心线和画具宽度。结果可用于 surface().trace 和 bind。原画风险仍保留，检测不覆盖远处自交和遮挡。方向退化会要求重画。
+- 显式 device="gpu" 使用 OpenCL 双精度计算逐笔轨迹、连接投影和笔面检查，缺少设备时报错。主机准备关键数据、排序依赖、合并截面限值。CPU 版本只需 NumPy。motion 单独使用，勿同时传入自定义 solver、groups 或 junctions。原有默认求解路径不变。
+
 ## 先认笔和联动关系，再换画法
 
 Astra 按观察选活动源笔，判断哪些笔会联动。默认同一 owner 内计算。画稿可能按绘制部件命名，同一株植物的花、茎、叶就可能有三个 owner。确认它们联动时，用 groups 给每支活动笔指定组名，不必改原稿。不同物体交叉时应分组。分组限定可以相互借力的范围，组内可以相对变形。画面上暂时重合不足以确认永久接点。

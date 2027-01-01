@@ -65,7 +65,7 @@ class SourceTake(SurfaceTake):
     """
 
     def __init__(self, drawings, *, owners=None, solver=linear, junctions=(),
-                 groups=None, sections=None):
+                 groups=None, sections=None, motion=None):
         keys = sorted(drawings)
         if len(keys) < 2 or keys[0] < 0 or not all(type(k) is int for k in keys):
             raise ValueError("two or more distinct, nonnegative exposure indices")
@@ -131,20 +131,25 @@ class SourceTake(SurfaceTake):
         spans = _sections(self.ids, self.offsets, len(keys), sections)
         # Keep sampled brush widths available for diagnostics. Only the declared
         # cross-section belongs to the numerical domain.
-        points = np.empty((len(self.query), self.offsets[-1], 2))
-        sw = np.empty(points.shape[:2])
-        for group in self.groups:
-            at, cuts = _gather(self.offsets, group)
-            args = dict(keys=self.keys, xy=np.ascontiguousarray(self.input["xy"][:, at]),
-                        width=np.ascontiguousarray(spans[:, at]),
-                        offsets=cuts, query=self.query)
-            for a in args.values():
-                a.setflags(write=False)
-            pos, size = solver(**args)
-            if pos.shape != (len(self.query), len(at), 2) or size.shape != pos.shape[:2]:
-                raise NeedsDrawing("invalid solver result")
-            points[:, at] = pos
-            sw[:, at] = size
+        if motion is not None:
+            if solver is not linear or len(junctions) or groups is not None:
+                raise ValueError("use stroke motion separately from grouped solvers and junctions")
+            points, sw = motion.solve(self, spans)
+        else:
+            points = np.empty((len(self.query), self.offsets[-1], 2))
+            sw = np.empty(points.shape[:2])
+            for group in self.groups:
+                at, cuts = _gather(self.offsets, group)
+                args = dict(keys=self.keys, xy=np.ascontiguousarray(self.input["xy"][:, at]),
+                            width=np.ascontiguousarray(spans[:, at]),
+                            offsets=cuts, query=self.query)
+                for a in args.values():
+                    a.setflags(write=False)
+                pos, size = solver(**args)
+                if pos.shape != (len(self.query), len(at), 2) or size.shape != pos.shape[:2]:
+                    raise NeedsDrawing("invalid solver result")
+                points[:, at] = pos
+                sw[:, at] = size
         if not np.isfinite(points).all() or not np.isfinite(sw).all() or np.any(sw <= 0):
             raise NeedsDrawing("invalid solver result")
         if not np.array_equal(points[self.keys - keys[0]], self.input["xy"]):
