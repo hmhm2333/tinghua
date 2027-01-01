@@ -167,6 +167,32 @@ contacts = contact_check(trial.track, method="tight")
 
 - record_substeps 保存实际求解子步，fps 同比例提高。若最后只保留成片帧，还要复查抽取后各帧之间的直线路径。fixed_crossings 在指定 frame（默认 0）检查已固定且不共点的边界边对。固定点变化时传入该时刻有效的编号。
 - corner_check 的 values 按帧、层、行、列、角排列。非正表示退化或反向。lower 是相邻状态直线运动时所有角三次有向量的 Bernstein 系数下界。非正只提示复查。角检查不覆盖单元内部所有位置。支持 CPU 和双精度 OpenCL。piercing_edges 在 GPU 上为每条横穿三角形内部的边最多给出一个例证，列为帧、两点、三点。共面和擦边要另查。
-- 可选依赖 tinghua-engine[contact] 提供 CPU 上的 IPC Toolkit。contact_check 默认检查带侧壁的 shell。也可指定 surface 为 mid、inner、outer、layers。method=None 仅查静态，tight 或 additive 另查连续碰撞。intersections 记录静态相交帧。区间按起点编号，flagged 为初筛可疑，between 为细分中发现相交，unresolved 为仍未排除，skipped 为端点相交未查。clear 只针对实际检查的范围。细分不修改轨迹。此处只查材料自身。
+- 可选依赖 tinghua-engine[contact] 提供 CPU 上的 IPC Toolkit。contact_check 默认检查带侧壁的 shell。也可指定 surface 为 mid、inner、outer、layers。method=None 仅查静态，tight 或 additive 另查连续碰撞。intersections 记录静态相交帧。区间按起点编号，flagged 为初筛可疑，between 为细分中发现相交，unresolved 为仍未排除，skipped 为端点相交未查。clear 只针对实际检查的范围。细分不修改轨迹。默认只查材料自身。要单独查两张材料之间的接触，传入 other 和可选的 other_surface。
 - reconstruct 独立调用，需双精度 OpenCL。对每对材料点保留中点，按相邻面法向和非关联三角形间距调整层方向和厚度。fraction 为厚度保留比例，clearance 为估计净空，cone_margin 为法向可行余量，weight 为方向调整权重。没有可行方向时停止。它不保证固定端点、外物接触、动力学或纹理正确。通过检查后再选用候选，重新计算遮挡并按材料坐标逐帧落笔。
 - 净空估计只提供局部候选。翻面数减少时，相交数仍可能增加。若允许压薄，可对整段使用不同的 clearance_factor 分别试算。较小的系数会收紧厚度上限。对每个结果独立检查角方向、帧间下界和封边后的连续相交，复查 fraction 的最小值和分布、支点与笔群。即使没有相交，压缩超过材料允许范围也要放弃。保留原解，避免逐帧换系数引发跳动。
+
+### 已知轨迹的外物如何托住材料面
+
+由创作者先确定谁在主动运动、哪些接触应该发生、外形是否可由代理表示。没有足够依据时，先查看前后画和原相。仅当驱动方的运动已经确定，且允许忽略它受到的反作用时，才使用单向接触。碰撞体只参与计算，重绘仍用源笔和材料坐标。启用接触不会自动压薄或改写原始动作。
+
+下面接续上方的小样 w，给出一个运动球面。外部驱动需提供初始状态及每个真实子步，单位与材料相同。这里只演示接口，接触间距应按物料尺度选择。
+
+```python
+import numpy as np
+from tinghua.motion import SphereContact, sphere_check, contact_check, corner_check, solve_material
+
+count = 1 + round(w["seconds"]*w["fps"])*w["substeps"]
+centers = np.zeros((count,1,3))
+centers[:,0,:2] = [.5,.5]
+centers[:,0,2] = np.linspace(-.16,-.11,count)
+support = SphereContact(centers, [.12], clearance=.002, friction=.2)
+path = solve_material(w, device="gpu", record_substeps=True, contact=support)
+gap = sphere_check(path, support, refine=True)
+local = corner_check(path, device="gpu")
+shell = contact_check(path, method="additive")
+```
+
+- SphereContact 的 centers 是时间、球编号、xyz，radii 是各球固定半径。sphere_check 返回逐状态最小净距 gap、最近的 sphere 和三角形 vertices。正值为分离，负值为穿入，不计求解缓冲量。lower 给出直线区间的保守下界。默认将可疑区间列入 unresolved。传 refine=True 时按需调用 CPU 上的 IPC Additive CCD，按真实半径复查并细分，between 表示发现中途相交。clear 要求各状态严格分离且无未决区间。连续贴合的零间距需要另行判断。
+- 已有另一张同步 MaterialTrack 时，可从 tinghua.motion 导入 SurfaceContact，传 contact=SurfaceContact(driver, clearance=gap_size, friction=mu, surface="shell")。驱动面的帧率等于输出帧率乘子步数。正的 gap_size 是启动修正的距离。响应包括双向的点对三角形和边对边最近点。用 contact_check(path, other=driver, other_surface="shell", method="additive") 单独检查两面相交。两张面各自的自交、方向和间距要求仍要另验。
+- 每子步在结构约束后按逆质量和重心权重分摊法向修正，摩擦抵消相对滑移，幅度不超过摩擦系数乘法向修正。固定点不移动。下一子步继承修正后的速度。两类响应都使用双精度 OpenCL。直接面配对的成本随两面的三角形数乘积增长，适合局部材料或小网格。
+- 求解是离散的，接触带不保证最终净距。高速越过薄面、初态穿插、固定端点冲突或多处互相挤压可能失败。要同时检查实际子步与成片取样间的路径，复核没有牺牲动作和笔群。若有冲突，先检查接触关系或增加时间分辨率再求解。不可用图层遮盖代替修正。双向受力、反弹和自碰撞响应不在这个接口内。

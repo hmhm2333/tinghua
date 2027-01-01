@@ -51,8 +51,17 @@ def _surface(track, surface):
     return v.reshape(f, -1, 3), edges, ids
 
 
-def contact_check(track, *, surface="shell", method="tight", depth=10):
+def contact_check(
+    track,
+    *,
+    surface="shell",
+    method="tight",
+    depth=10,
+    other=None,
+    other_surface="shell",
+):
     """CPU verification. Use method=None for static checks only.
+    With other, test only cross-surface pairs on synchronized tracks.
     Intervals are indexed by their start. Subdivision never changes the path.
     """
     if (
@@ -64,10 +73,22 @@ def contact_check(track, *, surface="shell", method="tight", depth=10):
     import ipctk as ipc
 
     v, edges, ids = _surface(track, surface)
+    if other is not None:
+        if other.fps != track.fps or len(other.positions) != len(v):
+            raise ValueError("contact tracks must be synchronized")
+        v2, e2, t2 = _surface(other, other_surface)
+        split = v.shape[1]
+        v = np.concatenate([v, v2], axis=1)
+        edges = np.vstack([edges, e2 + split])
+        ids = np.vstack([ids, t2 + split])
     points = [np.asfortranarray(row, dtype=np.float64) for row in v]
     mesh = ipc.CollisionMesh(
         points[0], np.asfortranarray(edges, np.int32), np.asfortranarray(ids, np.int32)
     )
+    if other is not None:
+        mesh.can_collide = ipc.make_vertex_patches_filter(
+            (np.arange(v.shape[1]) >= split).astype(np.int32)
+        )
     bad = tuple(i for i, x in enumerate(points) if ipc.has_intersections(mesh, x))
     flagged = []
     unresolved = []

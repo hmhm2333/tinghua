@@ -278,8 +278,10 @@ def _small_kernel():
     return _Engine("motion/material.cl", defines=b"-DSMALL_SHEET")
 
 
-def solve_material(world, *, device, record_substeps=False):
+def solve_material(world, *, device, record_substeps=False, contact=None):
     """Run the archived double-sheet world format. Select cpu or gpu explicitly."""
+    if contact is not None and device != "gpu":
+        raise ValueError("moving contacts require GPU")
     p, control, ends, alpha, rest, spans, k, ring, air = _prepare(world)
     sub, cycles = world["substeps"], world["cycles"]
     rate = world["fps"]
@@ -291,9 +293,41 @@ def solve_material(world, *, device, record_substeps=False):
     out = np.empty((frames + 1, n, 3))
     out[0] = p
     if device == "gpu":
-        engine = (
-            _small_kernel() if n <= 448 and len(ends) <= 2688 else _kernel("material")
-        )
+        if contact is None:
+            engine = (
+                _small_kernel()
+                if n <= 448 and len(ends) <= 2688
+                else _kernel("material")
+            )
+        else:
+            from .obstacles import (
+                SphereContact,
+                SurfaceContact,
+                batches,
+                contact_kernel,
+            )
+
+            if not isinstance(contact, (SphereContact, SurfaceContact)):
+                raise TypeError("expected SphereContact or SurfaceContact")
+            mesh = isinstance(contact, SurfaceContact)
+            if mesh and contact.track.fps != world["fps"] * world["substeps"]:
+                raise ValueError("driver must use the material substep rate")
+            obstacles = contact.data(len(control) + 1)
+            initial = MaterialTrack(
+                p.reshape(1, 2, world["rows"], world["cols"], 3),
+                world["periodic"],
+                rate,
+                "input",
+            )
+            triangles, offsets = batches(initial)
+            engine = contact_kernel(mesh)
+            k = np.r_[
+                k,
+                contact.clearance,
+                contact.friction,
+                len(offsets) - 1,
+                obstacles.shape[1],
+            ]
         first = 3 * n + len(ends)
         state = np.zeros((first + min(frames, 16) * n, 4))
         state[:n, :3] = p
@@ -316,6 +350,10 @@ def solve_material(world, *, device, record_substeps=False):
                 ring,
                 air[chunk],
             ]
+            if contact is not None:
+                args.extend(
+                    [triangles, offsets, obstacles[start * sub : end * sub + 1]]
+                )
             engine.run(state, args, (128, 1, 0, end - start), local=(128, 1))
             out[start + 1 : end + 1] = state[
                 first : first + (end - start) * n, :3
