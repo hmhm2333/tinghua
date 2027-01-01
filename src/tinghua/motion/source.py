@@ -167,7 +167,16 @@ class SourceTake(SurfaceTake):
         self.halfwidth = _blend(self.keys, np.asarray(widths), self.query)
         self.halfwidth[self.keys - keys[0]] = widths
 
+    def decorate(self, parents, *, device="cpu"):
+        """Fit existing decoration strokes on the keyed carrier surfaces."""
+        from .texture import DecoratedTake
+
+        return DecoratedTake(self, parents, device=device)
+
     def draw(self, i):
+        return self._draw_points(i, self.points)
+
+    def _draw_points(self, i, points):
         if type(i) is not int or not self.keys[0] <= i <= self.keys[-1]:
             raise IndexError(i)
         if i in self.original:
@@ -176,7 +185,7 @@ class SourceTake(SurfaceTake):
             self.original[int(self.keys[0])],
             self.ids,
             self.offsets,
-            self.points[i - self.keys[0]],
+            points[i - self.keys[0]],
             self.sizes,
             self.halfwidth[i - self.keys[0]],
         )

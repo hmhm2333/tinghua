@@ -7,7 +7,7 @@ import numpy as np
 from tinghua.topology import NeedsDrawing
 
 
-@lru_cache(maxsize=3)
+@lru_cache(maxsize=4)
 def _kernel(name):
     from tinghua._opencl import _Engine
 
@@ -188,6 +188,22 @@ def _strip(points, w, cuts, gpu):
     return out, (out[..., 0] <= 0)&valid
 
 
+def _maintain(p, w, offsets, keys, gpu, repair):
+    """Audit cells and optionally limit non-key transverse spans in place."""
+    stats, bad = _strip(p, w, offsets, gpu)
+    if repair and bad.any():
+        active = bad.copy()
+        active[keys] = False
+        f, i = np.where(active)
+        # Both adjacent cells can cap the same cross-section. Keep the tighter bound.
+        np.minimum.at(w, (f, i), stats[f, i, 1])
+        np.minimum.at(w, (f, i+1), stats[f, i, 2])
+        _, remaining = _strip(p, w, offsets, gpu)
+    else:
+        remaining = bad
+    return stats, bad, remaining
+
+
 @dataclass(frozen=True)
 class StrokeMotion:
     """Blend point and intrinsic edge motion, then constrain and audit the strips."""
@@ -216,18 +232,7 @@ class StrokeMotion:
             raise ValueError("shape strength in [0,1], clock rate in [0,2]")
         p, w = _interpolate(take, spans, rates, strength, gpu)
         take.contacts = _attachments(take, p, self.attachments, gpu)
-        stats, bad = _strip(p, w, take.offsets, gpu)
-        keys = k-k[0]
-        if self.repair and bad.any():
-            active = bad.copy()
-            active[keys] = False
-            f, i = np.where(active)
-            # Both adjacent cells can cap the same cross-section. Keep the tighter bound.
-            np.minimum.at(w, (f, i), stats[f, i, 1])
-            np.minimum.at(w, (f, i+1), stats[f, i, 2])
-            _, remaining = _strip(p, w, take.offsets, gpu)
-        else:
-            remaining = bad
+        stats, bad, remaining = _maintain(p, w, take.offsets, k-k[0], gpu, self.repair)
         take.folds = []
         for t, i in np.argwhere(bad):
             s = np.searchsorted(take.offsets, i, "right")-1
