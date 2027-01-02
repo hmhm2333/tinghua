@@ -3,13 +3,16 @@
 from .checks import corner_check, fixed_crossings
 from .contact_check import contact_check, piercing_edges
 from .correction import observe, revise
+from .layers import Visibility, layer_plan, section_distance, visibility
 from .material import MaterialTrack, solve_material, visible_samples
 from .obstacles import SphereContact, SurfaceContact, sphere_check
+from .partition import split_strokes
 from .passage import Crossing, DrawingRequest, PassageReport, moving_crossings, paper_distance, passage_check
 from .skin import Band, Seam, Skin
 from .source import GuideTake, SourceTake, linear, transfer
 from .stroke import Attachment, StrokeMotion
 from .surface import StrokeSurface
+from .views import ViewDecision, ViewPlan, route_views
 
 __all__ = [
     "Attachment",
@@ -26,9 +29,13 @@ __all__ = [
     "StrokeMotion",
     "StrokeSurface",
     "SurfaceContact",
+    "ViewDecision",
+    "ViewPlan",
+    "Visibility",
     "contact_check",
     "corner_check",
     "fixed_crossings",
+    "layer_plan",
     "linear",
     "moving_crossings",
     "observe",
@@ -36,8 +43,12 @@ __all__ = [
     "passage_check",
     "piercing_edges",
     "revise",
+    "route_views",
+    "section_distance",
     "solve_material",
     "sphere_check",
+    "split_strokes",
     "transfer",
+    "visibility",
     "visible_samples",
 ]
