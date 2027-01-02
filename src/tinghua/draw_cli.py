@@ -19,11 +19,46 @@ _PALETTES = {
     'vuillard': ('plane', 'vuillard'),
     'lingnan': ('fine-silk', 'lingnan'),
     'ink': ('ink', 'ink-study'),
+    'xieyi': ('ink', 'xieyi'),
     'silk': ('silk', 'silk-study'),
     'vangogh': ('wet-oil', 'vangogh'),
     'monet': ('wet-oil', 'monet'),
 }
-_TOPICS = {*TECHNIQUES, 'start', 'practice', 'samples', 'studio', 'figure', *(topic for _, topic in _PALETTES.values())}
+_TOPICS = {*TECHNIQUES, 'start', 'practice', 'samples', 'studio', 'figure', 'observation', 'motion', *(topic for _, topic in _PALETTES.values())}
+
+
+def _guidance():
+    """Host-readable discovery without changing tool permissions or requests."""
+    return dict(
+        guide='tinghua guide observation',
+        motion='tinghua guide motion',
+        uncertain='For stills and motion inspect supplied evidence first. If unsure, proactively '
+                  'search and view real references when allowed. For motion watch before and '
+                  'after the event. Respect privacy and offline limits. Mark unresolved details. '
+                  'Do not invent a rig or script a pose trajectory to cover missing evidence.',
+        keys='Artist: observe the reference and last drawing. Compose each key around who '
+             'initiates the action, its target if any and the response. Roles can change.',
+        construction='Draw enough to read the action and its effect. Reconsider both sides where '
+                     'the meaning changes. Preserve hidden connections as needed. No anatomical '
+                     'checklist. Compute settled transitions for either side. Contact labels do '
+                     'not enforce contact between keys.',
+        between='Engine: propose geometry between known keys. Artist: compare neighboring '
+                'drawings, choose a candidate, hold if readable, or draw a new key and recompute.',
+        sparse='Python tinghua.motion: assess_sparse checks matched points and supplied event '
+               'windows. Read feedback by group and interval. Astra revisits references, regroups '
+               'or redraws affected forms and rechecks both sides. Check intent even without alerts. '
+               'Use reduce_keys only on existing drawings.',
+        routing='CLI between checks face candidates on CPU. It does not run sparse, material or '
+                'multiview checks. Read tinghua guide motion for Python calls. GPU motion kernels '
+                'require fp64 OpenCL. Device discovery does not verify execution.',
+        dependencies='NumPy for basic motion and confirmed junctions. The atelier extra adds SciPy '
+                     'for junction suggestions and default partial guides, plus OpenCV for --match. '
+                     'The contact extra provides IPC Toolkit.',
+        redraw='Engine: render every exposure from blank paper with complete source strokes, '
+               'including holds. No image warps or copied frames. No model call per tick required.',
+        preview='Review full and detail views in motion. Consider path, timing and what actually '
+                'becomes visible. Overlap alone cannot establish contact.'
+    )
 
 
 class _AgentParser(ArgumentParser):
@@ -34,7 +69,7 @@ class _AgentParser(ArgumentParser):
 def _args(argv):
     argv = sys.argv[1:] if argv is None else list(argv)
     # Unknown options reach the root parser, missing values the subparser.
-    parser_type = _AgentParser if argv and argv[0] in ('agent','work') else ArgumentParser
+    parser_type = _AgentParser if argv and argv[0] in ('agent','work','between') else ArgumentParser
     parser = parser_type(
         prog='tinghua', description=__doc__, formatter_class=RawDescriptionHelpFormatter,
         epilog="""Draw and export from the command line (use fresh filenames):
@@ -109,9 +144,16 @@ Optional browser desk:
     p.add_argument('--output',type=Path)
     p.add_argument('--controls',action='store_true')
     p.add_argument('--allow-accept',action='store_true')
+    p = commands.add_parser('between', allow_abbrev=False,
+                            help='inspect short face transitions on CPU (guide observation)',
+                            description='Inspect 2D face candidates on CPU. For sparse keys, materials '
+                                        'or multiple views use the Python API in tinghua guide motion.')
+    p.add_argument('source', type=Path, help='JSON count, keys and optional hold list')
+    p.add_argument('--match', action='store_true', help='use optional dense contour correspondence')
+    p.add_argument('--output', type=Path, help='new JSON file for solved pages before painting')
     p = commands.add_parser('skill', allow_abbrev=False, help='read or export the portable Tinghua agent skill')
     p.add_argument('--export', type=Path, help='create a new skill directory, e.g. ./skills/tinghua')
-    p = commands.add_parser('guide', help='offline help: start (English), practice (中文), passes, pace, continuity')
+    p = commands.add_parser('guide', help='offline help: start (English), practice (中文), passes, pace, continuity, observation, motion')
     p.add_argument('material', nargs='?', choices=sorted(_TOPICS.union(atelier.STUDIOS)))
     p.add_argument('--export', type=Path, help='new folder for one painting lesson (see guide practice)')
     p.add_argument('--references', type=Path, help='optional local originals pack root, requires --export')
@@ -178,6 +220,9 @@ def _state(s):
 
 
 def execute(a):
+    if a.cmd == 'between':
+        from .inbetween import inspect_take
+        return dict(guidance=_guidance(), **inspect_take(_json(a.source), a.output, match=a.match))
     if a.cmd=='studies':
         from .studies import brush_catalog
         return dict(studies=[], brushes=brush_catalog(), materials=sorted(atelier.STUDIOS),
@@ -225,7 +270,7 @@ def execute(a):
     if a.cmd=='work':
         from .work_api import call, schema
         if a.schema:
-            return schema()
+            return dict(schema(), guidance=_guidance())
         if not a.work:
             raise ValueError('expected a work path')
         return call(a.work,_json(a.request),only=a.only,controls=a.controls,
@@ -248,7 +293,7 @@ def execute(a):
     if cmd == 'agent':
         from .agent import handle, tools, PROTOCOL
         if a.schema:
-            return dict(protocol=PROTOCOL, tools=tools(allow_accept=a.allow_accept))
+            return dict(protocol=PROTOCOL, guidance=_guidance(), tools=tools(allow_accept=a.allow_accept))
         if path is None:
             raise ValueError('expected a work path')
         return handle(path, _json(a.request), output=a.output, allow_accept=a.allow_accept)
@@ -311,6 +356,13 @@ def execute(a):
     return _state(s)
 
 
+def _write_guide(data):
+    if hasattr(sys.stdout, 'buffer'):
+        sys.stdout.buffer.write(data)
+    else:
+        sys.stdout.write(data.decode('utf8'))
+
+
 def main(argv=None):
     args = _args(argv)
     try:
@@ -318,10 +370,7 @@ def main(argv=None):
             from importlib.resources import files
             data = files('tinghua').joinpath('SKILL.md').read_bytes()
             if args.export is None:
-                if hasattr(sys.stdout, 'buffer'):
-                    sys.stdout.buffer.write(data)
-                else:
-                    sys.stdout.write(data.decode('utf8'))
+                _write_guide(data)
             else:
                 args.export.mkdir(parents=True, exist_ok=False)
                 with (args.export / 'SKILL.md').open('xb') as output:
@@ -348,7 +397,7 @@ def main(argv=None):
                 page = 'SILK_OIL'
             else:
                 page = 'DRY'
-            print(files('tinghua').joinpath('guides', page + '.md').read_text('utf8'))
+            _write_guide(files('tinghua').joinpath('guides', page + '.md').read_bytes())
             return
         if args.cmd == 'desk':
             from .desk import serve
@@ -356,7 +405,7 @@ def main(argv=None):
                          batch=args.batch, continuous=not args.whole_strokes, browser=not args.no_browser)
         print(json.dumps(execute(args), allow_nan=False))
     except (sqlite3.Error, OSError, ValueError, RuntimeError) as exc:
-        if args.cmd in ('agent','work'):
+        if args.cmd in ('agent','work','between'):
             print(json.dumps(dict(error=type(exc).__name__, message=str(exc))), file=sys.stderr)
             raise SystemExit(1) from exc
         raise SystemExit(f'tinghua: {exc}') from exc

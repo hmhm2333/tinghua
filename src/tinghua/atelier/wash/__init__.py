@@ -17,6 +17,8 @@ def _read(rows, canvas):
     from ..ink.renderer import _marks
     marks = _marks(rows, canvas)
     for row, mark in zip(rows, marks):
+        if mark.brush == '运':
+            raise ValueError('运 requires the ink sheet')
         if 'settle' in row.get('params', {}) or mark.mode != 'opaque':
             raise ValueError('wash-ink requires opaque colour and does not support settle')
     return marks

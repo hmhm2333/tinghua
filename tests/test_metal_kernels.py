@@ -13,6 +13,7 @@ from tinghua import atelier
 from tinghua.atelier import base, dots, oil, opencl
 from tinghua.atelier.graphite.opencl import OpenCL as Graphite
 from tinghua.atelier.ink import wicking
+from tinghua.atelier.ink.contact import Xuan
 from tinghua.atelier.metal_kernels import compile_source
 from tinghua.atelier.wash.stock import Stock
 
@@ -35,6 +36,7 @@ def _capture(build, *args, **kwargs):
 def _programs():
     size = 67, 43
     yield 'grain', _capture(opencl.OpenCL, *size)
+    yield 'xuan', _capture(Xuan, *size)
     yield 'graphite', _capture(Graphite, *size)
     # Plane imports optional OpenCV for paper texture. No texture is made here.
     with patch.dict(sys.modules, cv2=object()), patch.object(atelier, 'plane', create=True):
@@ -57,8 +59,10 @@ def _programs():
 class MetalKernelTests(unittest.TestCase):
     def test_real_programs_keep_their_grid_and_argument_order(self):
         programs = dict(_programs())
-        self.assertEqual(len(programs), 10)
-        self.assertEqual(len(set(programs.values())), 9)
+        self.assertEqual(len(programs), 11)
+        self.assertEqual(len(set(programs.values())), 10)
+        self.assertEqual([label for label, (code, _) in programs.items()
+                          if b'tool==19' in code], ['xuan'])
         self.assertEqual(len({k for _, keys in programs.values() for k in keys}), 16)
         for label, (code, keys) in programs.items():
             with self.subTest(label=label):

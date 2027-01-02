@@ -9,8 +9,7 @@ import numpy as np
 
 from ...platform_backend import use_metal
 from ...model import Canvas
-from .contact import _bounds, _TOOLS
-from ..opencl import OpenCL
+from .contact import Xuan, _bounds, _TOOLS
 from .paper import WIDTH_FACTOR, modulate, touch, xuan
 from ..pigment import Pigment, apply, decode_rgb, encode_rgb
 
@@ -31,6 +30,9 @@ class Stroke:
     until: float | None
     water: float | None
     settle: int
+    roll: tuple
+    charge: tuple
+    split: tuple
 
 
 def numbers(values, least, most, lo, hi, label):
@@ -61,8 +63,20 @@ def parse(row, width, height):
     w = numbers(row['w'], 1, 32, .1, 14, 'w')
     p = numbers(row['p'], 1, 32, .015, 1, 'p')
     params = row.get('params', {})
-    if type(params) is not dict or params.keys() - {'until', 'water', 'settle'}:
+    allowed = {'until', 'water', 'settle'}
+    if row['brush'] == '运':
+        if row['pen'] != 'ink':
+            raise ValueError('运 uses pen=ink and roll for the brush angle')
+        allowed.update(('roll', 'charge', 'split'))
+    if type(params) is not dict or params.keys() - allowed:
         raise ValueError('invalid ink parameters')
+
+    def profile(key, default, lo):
+        values = params.get(key, default)
+        if type(values) in (int, float):
+            values = (values,)
+        return numbers(values, 1, 32, lo, 1, key)
+
     until, water, settle = params.get('until'), params.get('water'), params.get('settle', 0)
     if 'until' in params and (type(until) not in (int, float) or not 0 < until <= 1):
         raise ValueError('until must be above 0 and up to 1')
@@ -84,7 +98,8 @@ def parse(row, width, height):
     if mode == 'opaque' and any(k == s == 0 for k, s in zip(pigment.k, pigment.s)):
         raise ValueError('an inert channel has no opaque colour')
     return Stroke(row['id'], row['owner'], seed, xy, w, p, row['pen'], row['brush'],
-                  pigment, depth, mode, until, water, settle)
+                  pigment, depth, mode, until, water, settle,
+                  profile('roll', 0, -1), profile('charge', 1, 0), profile('split', 0, 0))
 
 
 def _marks(rows, canvas):
@@ -112,6 +127,32 @@ class _Contact:
         self.full = touch(mark)
         self.ends = None
 
+    def upload(self, mark):
+        """Pack the moving brush face once, retaining real widths for bounds and water."""
+        if mark.brush != '运':
+            return self.full
+        xy, sides, force = self.full
+        lengths = np.hypot(xy[:, 2]-xy[:, 0], xy[:, 3]-xy[:, 1]).astype(float)
+        self.ends = np.cumsum(lengths)
+        mid = self.ends - .5 * lengths
+        t = mid / self.ends[-1]
+
+        def sample(values):
+            return np.interp(t, np.linspace(0, 1, len(values)), values)
+
+        # Keep the same bundle identity across edits and partial replay.
+        phase = int.from_bytes(sha256(mark.seed.encode()).digest()[:2], 'big') / 32
+        face = np.empty_like(sides)
+        face[:, :2] = .5 * (sides[:, :2] + sides[:, 2:])
+        face[:, 2] = sample(mark.charge)
+        face[:, 3] = sample(mark.split)
+        state = np.empty_like(force)
+        state[:, 0] = force[:, :2].mean(axis=1)
+        state[:, 1] = sample(mark.roll)
+        state[:, 2] = 19
+        state[:, 3] = mid + phase
+        return xy, face, state
+
     def prefix(self, fraction):
         if fraction == 1:
             return self.full
@@ -131,7 +172,7 @@ class _Session:
         self.count = self.segments = self.steps = 0
         self.contact = None
         self.ground = None
-        gpu = self.gpu = OpenCL(*self.pixels)
+        gpu = self.gpu = Xuan(*self.pixels)
         try:
             shape = self.pixels[::-1]
             size = math.prod(shape)
@@ -162,7 +203,7 @@ class _Session:
         gpu = self.gpu
         if self.contact is None:
             self.contact = _Contact(mark)
-            for buf, data in zip(self.inputs, self.contact.full):
+            for buf, data in zip(self.inputs, self.contact.upload(mark)):
                 gpu.put(buf, data)
         stop = mark.until if mark.until is not None else fraction
         xy, sides, pressure = self.contact.prefix(stop)

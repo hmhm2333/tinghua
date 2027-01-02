@@ -2,6 +2,17 @@
 
 先用 `tinghua skill` 读取通用创作规则。如宿主支持 Skill，用 `tinghua skill --export ./skills/tinghua` 导出同一份说明。
 
+静态图和动画遇到不确定的视觉关系，先看现有原相，必要时按宿主权限主动搜索和观察。命令行 `agent --schema` 和 `work --schema` 的 guidance 指向 `tinghua guide observation`。`between` 返回的 checks 按实际触发原因归集格号和复看动作，next 区分先处理阻断和进入试绘。它们只提供提示，不赋予联网、写入或取用权限。
+
+## 从起形到逐格复演
+
+读 `tinghua guide observation` 和 `tinghua guide motion`。Astra 先观察原相和上一张实画，判断主动方、动作对象、回应和需要连续的笔面。动作可以没有对象。看不清的接触或遮挡要主动求证。换画风时按新笔刷组织笔群，保留有依据的对应关系。
+
+1. 用少量原画表达转折，标出有依据的事件时间窗。短段面稿可用 `tinghua between keys.json` 做 CPU 检查。源笔、材料、开口和机位需要另调 [Python 运动接口](src/tinghua/guides/MOTION.md)。
+2. 稀疏起步先用 `assess_sparse`。读 `feedback` 里的机位、笔群、区间与原因，缺转折就补画，内外冲突就连同交互对象重起形。算两侧，再查整段。已有密稿才能用 `reduce_keys` 做精简。
+3. 基础插值与已知接点用 NumPy。需要自动寻找接点、部分引导稿默认求解或密集轮廓对应时使用 `atelier` 中的 SciPy 和 OpenCV。连续接触检查可选 `contact`。运动 GPU 算子依赖双精度 OpenCL，先实算再说明设备。
+4. 每个曝光由完整源笔从空纸重绘。复核实际笔迹、遮挡和动作，保存原画、采纳理由与重演结果。重演一致性与动作是否合理分别报告。
+
 ## 临摹和看稿
 
 让实际落笔的会话打开用户同意使用的原图。换画者时，确认接手者也能打开原图和当前稿。如果它只能读到路径、文字描述或字符网格，先说明这一点。听画只在本地写文件，传图由宿主负责。
@@ -133,3 +144,44 @@ else:
 - 接受后再执行 `Invoke-LeafTool $patch` 应失败。CLI 返回非零退出码，标准错误中的 JSON 含 `"error": "Conflict"`。Python 抛出 `Conflict`。保存、撤销或重做后，即使画面看起来一样，也要丢弃旧提案和确认值，重读当前图与笔，重新决定、试画和审批。不要给旧请求换上新版本号直接提交。
 
 更多插笔位置、格式和重演约束见 [FORMAT](FORMAT.md)。
+
+## 连续观察与短段重画
+
+先写下下一步的意图，限定这一轮可以看哪些稿。保留单格绘画函数与纸张、笔刷、随机种子。下面的 `paint` 每次只拿一格的 JSON 数据，返回完整的 Painting 或普通纸和笔序列。`box` 由作品提供，返回纸面坐标 x、y、宽、高。所有局部框保持同样大小，纸外空白以灰色标出。
+
+~~~python
+from tinghua import sequence as seq
+from tinghua.frames import redraw
+
+token = seq.propose("take1", paint, known, focus=box, reduce=2)
+# 在调用 accept 前看 full.png 与 detail.png，判断是否采用。
+seq.accept("take1", token, observation)
+token = seq.propose("take2", paint, next_pages, parent="take1",
+                    note=intent, context=2, focus=box, reduce=2)
+# 先翻看包含接缝的图，再决定是另起一稿，还是继续用这一稿。
+seq.accept("take2", token, next_observation)
+pages = seq.read("take2")
+log = redraw("frames", len(pages), lambda i: paint(pages[i]))
+seq.verify_history(["take1", "take2"], log)
+~~~
+
+局修时另选新目录，传入已取用的 parent 和从零开始的 start。只替换连续的等长片段，追加另开一轮。单格数据须可稳定往返 JSON，画法与投影须保持一致。每轮保留完整的数据快照，适合短段。用相同环境冷重开并以 `redraw(..., verify=True)` 验全片。再用 `verify_history` 检查各轮重复画的前后格及最终选定的源笔和像素摘要。若画法已变，另出一版全段重新审看，保留原稿。
+
+`seq.Ruler(a, b).local(p)` 给出点沿基线的位置和偏离量，单位为基线长。用 `paper` 换回纸面。`seq.track(times, points, rulers=refs)` 可逐格换参照系，返回速度、顺时针为正的转角和相对前速预测的偏差。点或参照缺失填 None，缺口两侧分开算。点的身份、遮挡和动作判断由画者负责。
+
+
+## Observing between drawings
+
+Run `tinghua guide motion` for editable source interpolation, sparse guides, loop corrections, explicit junctions and optional motion solvers. Choose the lightest method that preserves the observed relationships. Check motion groups independently of drawing owners. Keep brush sizes out of motion and bind extra marks to their parent strokes. See [motion](src/tinghua/guides/MOTION.md) and [local acceleration](extensions/README.md).
+
+Run `tinghua guide observation` for the procedure, including still work, reference search in the host and a minimal input generator. Run `tinghua between keys.json` for JSON diagnostics. Add `--output pages.json` for proposed geometry. A request contains `count`, `keys` (a list of objects with integer `frame` and `faces` from `freeze`), and optional `hold` indices. The CLI takes up to 8 MiB and 4096 exposures per request. An unresolved interval is reported in `blocked` and cannot be exported. Inspect candidates before accepting anything.
+
+The NumPy path uses ordered `tinghua.topology.Face` values, each with named identity, closed contours of `Line` edges and optional internal lines. A seam has straight, reversed counterparts. `visible`, `clip`, `Face.distance` and `Face.spans` operate in paper units independently of the brush. A line on disk is [points, style, width, seam]. Use `Line.pen_paths()` for flattened coordinates respecting the 32-point limit and minimum spacing of `Canvas.mark`. See `examples/paper_window.py` for a complete inspection and replay. Stroke footprints, material response, depth decisions and pose remain with the painter.
+
+Use `Take(keys, count)` from `tinghua.inbetween` with a mapping of exposure number to drawing. The default solver expects corresponding contour starts, directions, segments and layer order. `--match` or `solver=tinghua.correspondence.Interval` selects an optional dense-path matcher using the existing atelier extra. It estimates phase and orientation, internal stroke correspondence, depth transitions and double-seam joins. Use ordered, consistently sampled outlines in the same units. It does not infer object identity, guarantee rigidity or solve arbitrary changes of topology.
+
+A replacement solver is a callable on two drawings returning an interval with `measures()` for JSON readings and `draw(t)` for a complete ordered drawing. Raise `NeedsDrawing` on unresolved correspondence. Inspect `take.report(probe=True)` and render `take.candidate(i)`. Thresholds in `review` are study heuristics. Override `advise` when appropriate. Give `take.pages(hold=[...])` to `sequence.propose` with a painter that calls `thaw(page)`. Redraw holds from source. Rebuild with an inserted key if a hold drops important action. Save the chosen pages and painter. Neither search nor the matching extension is required by `thaw`.
+
+The figure-specific source and private reference material stay outside the package. The geometry code and examples were developed with AI assistance.
+
+The `structure` report compares adjacent keys even when no inbetweens are requested. It locates changes in face identity, ring count, seam multiplicity and depth order, and lists one-hop seam neighbors. A key may supply contact triples in `contacts`, e.g. `[["palm","prop","grip"]]`. In Python use `take.structure({0: [], 4: [("palm","prop","grip")]})`. Compare only explicitly annotated endpoints. An absent annotation is unknown. This is a starting point for reviewing the coupled pose, not physical contact detection. See the construction handoff in `tinghua guide observation`.

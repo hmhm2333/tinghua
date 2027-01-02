@@ -1,5 +1,7 @@
 # Paint, inspect and hand off
 
+For an uncertain still or movement, inspect supplied sources, then search and view visual references in the host when allowed. Use `tinghua guide observation` for decisions about connected shapes, holds and new drawings.
+
 For agent instructions, run `tinghua skill`. To export a portable copy to a new directory, run `tinghua skill --export ./skills/tinghua`.
 
 Start on blank paper, borrow a gesture or write a function for this drawing alone. You choose the order. See `tinghua guide practice` for the Chinese study index and `tinghua guide studio` for local trials.

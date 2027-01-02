@@ -1,5 +1,5 @@
 """Small OpenCL 1.2 host for the colour rasterizer. No bundled driver."""
-import atexit
+from weakref import finalize
 import ctypes as ct
 from contextlib import ExitStack
 from functools import lru_cache
@@ -19,7 +19,7 @@ def _select(lib):
 
 
 class _Engine:
-    def __init__(self, source='color.cl'):
+    def __init__(self, source='color.cl', *, defines=b''):
         self.lib = backend.load_opencl()
         self.name, device = _select(self.lib)
         with ExitStack() as stack:
@@ -29,7 +29,7 @@ class _Engine:
             program = self.create(stack, 'ProgramWithSource', (P,U,P,P), self.context, 1,
                                   ct.byref(src), None, release='Program')
             build = bind(self.lib, 'BuildProgram', I, P,U,P,ct.c_char_p,P,P)
-            rc = build(program, 1, ct.byref(device), b'-cl-std=CL1.2', None, None)
+            rc = build(program, 1, ct.byref(device), b'-cl-std=CL1.2 ' + defines, None, None)
             if rc:
                 log = ct.create_string_buffer(16384)
                 check(bind(self.lib, 'GetProgramBuildInfo', I, P,P,U,Z,P,P)(
@@ -39,7 +39,8 @@ class _Engine:
             self.set_arg = bind(self.lib, 'SetKernelArg', I, P,U,Z,P)
             self.enqueue = bind(self.lib, 'EnqueueNDRangeKernel', I, P,P,U,P,P,P,U,P,P)
             self.read = bind(self.lib, 'EnqueueReadBuffer', I, P,P,U,Z,Z,P,U,P,P)
-            atexit.register(stack.pop_all().close)
+            # Release callbacks retain OpenCL functions, never the owning engine.
+            finalize(self, stack.pop_all().close)
 
     def create(self, stack, kind, types, *args, release=None):
         err = I()
@@ -49,7 +50,7 @@ class _Engine:
         stack.callback(free, handle)
         return P(handle)
 
-    def run(self, paper, inputs, dims):
+    def run(self, paper, inputs, dims, *, local=None):
         # One kernel object owns mutable arguments. The read is a blocking fence.
         with _lock, ExitStack() as stack:
             for i, array in enumerate((paper, *inputs)):
@@ -62,7 +63,7 @@ class _Engine:
             w, h, left, top = dims
             shape = (I*4)(*dims)
             check(self.set_arg(self.kernel, i+1, ct.sizeof(shape), shape))
-            check(self.enqueue(self.queue, self.kernel, 2, None, (Z*2)(w,h), None, 0, None, None))
+            check(self.enqueue(self.queue, self.kernel, 2, None, (Z*2)(w,h), (Z*2)(*local) if local else None, 0, None, None))
             check(self.read(self.queue, result, 1, 0, paper.nbytes, paper.ctypes.data, 0, None, None))
 
 

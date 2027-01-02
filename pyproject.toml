@@ -4,7 +4,7 @@ build-backend = "uv_build"
 
 [project]
 name = "tinghua-engine"
-version = "0.3.0a9"
+version = "0.3.0"
 description = "A local, GPU-accelerated painting engine with editable strokes for humans and AI agents."
 readme = "README.md"
 license = "MIT"
@@ -14,6 +14,7 @@ requires-python = ">=3.12"
 dependencies = ["numpy>=2,<3"]
 
 [project.optional-dependencies]
+contact = ["ipctk>=1.6.2,<2"]
 atelier = ["scipy", "opencv-python-headless"]
 
 [project.urls]
@@ -34,8 +35,15 @@ source-include = [
     ".gitattributes",
     ".gitignore",
     "tests/*.py",
+    "tests/motion_samples.npz",
+    "tests/motion_samples.md",
     "examples/*.py",
     "examples/*.md",
+    "extensions/README.md",
+    "extensions/build-motion.ps1",
+    "extensions/tinghua_fast/*.py",
+    "extensions/tinghua_fast/*.cl",
+    "extensions/tinghua_fast/*.cpp",
     "ACTION_WORK.md",
     "ATELIER.md",
     ".github/workflows/ci.yml",

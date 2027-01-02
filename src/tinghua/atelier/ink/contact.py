@@ -1,7 +1,17 @@
 """Ink contact bounds in output pixels."""
 from __future__ import annotations
 
+from pathlib import Path
+
 import numpy as np
+
+from ..opencl import OpenCL
+
+
+class Xuan(OpenCL):
+    """Only xuan receives the moving brush program."""
+    insert = Path(__file__).with_name('xieyi.cl')
+
 
 _TOOLS = frozenset(("hb", "side", "ink", "coal", "nib", "dry"))
 

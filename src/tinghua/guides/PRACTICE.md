@@ -1,5 +1,7 @@
 # 画到哪里，翻到哪里
 
+静态画或动画中拿不准的结构，先看已有原相，仍有疑问且允许联网时主动搜索并查看。起形、遮挡和是否补画见 `tinghua guide observation`。
+
 从空纸起笔看 `tinghua guide`。想临时写个画法、在底稿上试笔或中途换手，看 `tinghua guide studio`。画者自己决定借哪一笔、先画哪里、何时收手。
 
 ## 找人类原作，或只取示范函数
@@ -30,6 +32,8 @@ sweep_only(depth=.48).preview("pale.png")
 ## 换一个画面问题
 
 以下七页都可按上例取原作或代码。`tinghua swatch ink wash.png` 画一张画法试纸，换用末列的名字可试别组。只想看材料接触，读 `tinghua guide samples` 或试 `tinghua sample wet-oil oil.png`。`tinghua studies` 列出材料、笔头和画法。
+
+另有续洇宣纸的写意练习 `tinghua guide xieyi`。用 `tinghua swatch xieyi turns.png` 看转锋、耗墨、散聚、折返及破色。`tinghua guide xieyi --export turns --code` 可带走讲义和试笔源码，参照用馆藏链接，不附原作包。
 
 | 画面里想看什么 | 读一页 | 试纸名 |
 | --- | --- | --- |

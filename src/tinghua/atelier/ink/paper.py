@@ -4,8 +4,8 @@ import numpy as np
 
 from ..base import _contact, _fibres
 
-WIDTH_FACTOR = dict(泼=12, 破=8, 渴=4, 擦=1, 枯=4, 点=1, 扫=4, 写=1, 勾=1)
-WATER = dict(泼=9.1, 破=5.6, 扫=2.3, 点=1.23, 枯=0., 写=1.02, 擦=0., 渴=0.)
+WIDTH_FACTOR = dict(泼=12, 破=8, 渴=4, 擦=1, 枯=4, 点=1, 扫=4, 写=1, 勾=1, 运=4)
+WATER = dict(泼=9.1, 破=5.6, 扫=2.3, 点=1.23, 枯=0., 写=1.02, 擦=0., 渴=0., 运=3.6)
 
 
 def xuan(base):
@@ -105,7 +105,7 @@ def modulate(q, box, k, xy, w, absorb, ridges, water, *, moisture=None):
             amount = m0 + (amount-m0)*(moisture + (1.-moisture)*paper)
             # Fill only the remaining capacity. No drying at the box edges.
             paper += (1.-paper)*np.minimum(1., pool*.45)*moisture
-        elif k in '泼破扫':
+        elif k in '泼破扫运':
             paper[:] = np.minimum(1., paper*.88+pool*.45)
     else:
         amount = (.31*m0+.69*cv2.GaussianBlur(m0, (0, 0), 1.17))*np.clip(1.+d*.28, .12, 1.6)

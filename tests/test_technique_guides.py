@@ -21,7 +21,7 @@ def guide(*args):
 
 class TechniqueGuides(TestCase):
     def test_portable_with_and_without_source(self):
-        self.assertEqual(set(TECHNIQUES), {'passes', 'pace', 'continuity'})
+        self.assertEqual(set(TECHNIQUES), {'passes', 'pace', 'continuity', 'xieyi'})
         with TemporaryDirectory() as folder, patch(
             'tinghua.atelier.works._runtime', side_effect=AssertionError
         ):

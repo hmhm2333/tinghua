@@ -53,7 +53,8 @@ class Practice(TestCase):
 
     def test_practice_discovery(self):
         data = json.loads(self.cli("studies"))
-        self.assertEqual(len(data["palettes"]), 7)
+        self.assertEqual(len(data["palettes"]), 8)
+        self.assertIn(dict(name="xieyi", material="ink", guide="xieyi"), data["palettes"])
         self.assertEqual(self.cli("guide", "graphite"), self.cli("guide"))
         guide = self.cli("guide", "practice")
         for row in data["palettes"]:

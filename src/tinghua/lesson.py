@@ -5,7 +5,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 
-TECHNIQUES = ('passes', 'pace', 'continuity')
+TECHNIQUES = ('passes', 'pace', 'continuity', 'xieyi')
 
 
 def _originals(topic, root):
