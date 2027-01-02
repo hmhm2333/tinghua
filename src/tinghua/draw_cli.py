@@ -51,6 +51,9 @@ def _guidance():
         routing='CLI between checks face candidates on CPU. It does not run sparse, material or '
                 'multiview checks. Read tinghua guide motion for Python calls. GPU motion kernels '
                 'require fp64 OpenCL. Device discovery does not verify execution.',
+        dependencies='NumPy for basic motion and confirmed junctions. The atelier extra adds SciPy '
+                     'for junction suggestions and default partial guides, plus OpenCV for --match. '
+                     'The contact extra provides IPC Toolkit.',
         redraw='Engine: render every exposure from blank paper with complete source strokes, '
                'including holds. No image warps or copied frames. No model call per tick required.',
         preview='Review full and detail views in motion. Consider path, timing and what actually '

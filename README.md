@@ -4,7 +4,7 @@
 
 Tinghua is a programmable painting engine that runs locally. Your agent can start on a blank canvas, write its own brush techniques in Python, inspect the result and keep painting. You can change your mind along the way, right down to which strokes should stay.
 
-[简体中文](README.zh-CN.md) · [Get started](#first-ten-minutes) · [Connect an agent](#connect-your-own-agent) · [Download 0.3.0a9 (alpha)](https://github.com/hmhm2333/tinghua/releases/tag/v0.3.0-alpha.9) · [MIT](LICENSE)
+[简体中文](README.zh-CN.md) · [Get started](#first-ten-minutes) · [Connect an agent](#connect-your-own-agent) · [Animate with Astra](#how-astra-and-tinghua-animate) · [Download 0.3.0](https://github.com/hmhm2333/tinghua/releases/tag/v0.3.0) · [MIT](LICENSE)
 
 > Keep the flowers and the bicycle. Turn the awning blue and let an orange cat nap in the sun.
 
@@ -30,28 +30,26 @@ The built-in demo paints **flowers in a blue jug**. The market above is a separa
 
 ### 1. Install
 
-**Motion development snapshot** — For the [motion API](src/tinghua/guides/MOTION.md) and `tinghua between`, install this checkout with `python -m pip install .` in a fresh virtual environment. Run `tinghua skill` and `tinghua guide motion`. The Alpha 9 wheels below predate these features.
-
 **macOS quick start**　Download the matching wheel from the release above. Run these commands in its folder with Python 3.12 or later. Plain paper can also run on CPU. Metal is experimental and awaits testing on a Mac.
 
 ```sh
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install ./tinghua_engine-0.3.0a9-py3-none-any.whl
+python -m pip install ./tinghua_engine-0.3.0-py3-none-any.whl
 tinghua device --capabilities
 tinghua demo flowers.th
 tinghua desk flowers.th
 ```
 
-Press Ctrl+C to stop the desk. For studio materials, run `python -m pip install "./tinghua_engine-0.3.0a9-py3-none-any.whl[atelier]"` in the same environment and follow the [Metal checks](examples/METAL.md). For CPU-only plain paper, set `export TINGHUA_DEVICE=cpu` before drawing.
+Press Ctrl+C to stop the desk. For studio materials, run `python -m pip install "./tinghua_engine-0.3.0-py3-none-any.whl[atelier]"` in the same environment and follow the [Metal checks](examples/METAL.md). For CPU-only plain paper, set `export TINGHUA_DEVICE=cpu` before drawing.
 
 **Windows**　Use Python 3.12 and PowerShell 7.4+ on Windows. Choose one route below and stay in the same window. Stop if a command fails.
 
-**Wheel.** Download `tinghua_engine-0.3.0a9-py3-none-any.whl` from [GitHub Releases](https://github.com/hmhm2333/tinghua/releases/tag/v0.3.0-alpha.9) and open an empty working folder containing that file. This route uses uv and requires cached NumPy 2.x or network access. For offline docs, examples and the agent guide, also download and unpack the matching source archive.
+**Wheel.** Download `tinghua_engine-0.3.0-py3-none-any.whl` from [GitHub Releases](https://github.com/hmhm2333/tinghua/releases/tag/v0.3.0) and open an empty working folder containing that file. This route uses uv and requires cached NumPy 2.x or network access. For offline docs, examples and the agent guide, also download and unpack the matching source archive.
 
 ```powershell
 python -m venv --without-pip .venv
-uv pip install --python .venv/Scripts/python.exe .\tinghua_engine-0.3.0a9-py3-none-any.whl
+uv pip install --python .venv/Scripts/python.exe .\tinghua_engine-0.3.0-py3-none-any.whl
 ```
 
 **Install from source.** If you already have a source checkout, run the following next to `pyproject.toml`. Pip may need network access for build dependencies and NumPy.
@@ -154,7 +152,7 @@ Once Tinghua is installed, try this in an agent session that can run local comma
 
 - **Workflow.** Run `tinghua skill` for the [bundled Skill](src/tinghua/SKILL.md). If the host discovers skills in a folder, use `tinghua skill --export ./skills/tinghua` with a new directory it recognizes. Export leaves existing files and host settings alone. Refresh exported copies after an upgrade.
 - **Reference.** Open the image in the session that draws. Save a draft, run `tinghua review draft.th check.png` and open the PNG alongside the reference. The [reference workflow](src/tinghua/SKILL.md#paint-from-a-reference) explains how to compare revisions.
-- **Technique.** Start with `tinghua guide practice`. For a short guide in Chinese and editable Python marks, try `tinghua guide vuillard --export reading --code`. To include two museum originals, extract the optional [originals archive](https://github.com/hmhm2333/tinghua/releases/tag/v0.3.0-alpha.9) first and add `--references references`. Product demos and rendered studies stay out of this handoff.
+- **Technique.** Start with `tinghua guide practice`. For a short guide in Chinese and editable Python marks, try `tinghua guide vuillard --export reading --code`. To include two museum originals, extract the optional [originals archive](https://github.com/hmhm2333/tinghua/releases/tag/v0.3.0) first and add `--references references`. Product demos and rendered studies stay out of this handoff.
 
 ### Try a handoff
 
@@ -184,6 +182,24 @@ From the source checkout, try `tinghua desk sketch.th --stream-painter examples/
 
 Free-form prompts require a separate trusted program, e.g. `tinghua desk sketch.th --painter my_painter.py`. It runs with your permissions and receives the prompt, full PNG and all current strokes, including hidden ones. Check where it sends data before using it. See the [painter protocol](FORMAT.md).
 
+## How Astra and Tinghua animate
+
+Tinghua records what the artist sees. A stroke carries a small surface on the page. The artist can keep its identity across drawings or replace it when the viewpoint, material or style changes. Astra is the drawing agent in this example. You can use another agent with access to the work.
+
+Suppose a bird picks up a loose thread. Astra draws the approach, the beak closing and the first moment of tension. It decides which point the bird holds and which part of the thread still hangs loose. If the grip is unclear, the agent looks for visual references from a similar angle when the host permits. The same habit applies to still paintings. Keep private images local.
+
+| Decision | What to run | What still needs review |
+|---|---|---|
+| Establish the action | `tinghua skill` and `tinghua guide observation` | Astra compares each key with the reference and the previous drawing. Draw the actor and the affected object together, including hidden connections that affect the action. |
+| Try inbetweens | `tinghua between keys.json` checks short face transitions on CPU. In Python use `assess_sparse` with matched points and known event windows. | Review the flagged span and neighboring drawings. An unseen turn can escape detection. Use `reduce_keys` only to simplify an existing take. |
+| Keep the marks together | `SourceTake`, `StrokeMotion`, `Skin` and `solve_material` support stroke transport, attachments, texture and double sheets. | Astra chooses what belongs together and reorganizes strokes for each style. Check the grip and the slack again after changing brushes. |
+| Check the interaction | `passage_check`, `layer_plan` and `route_views` check openings, layer changes and view proposals. | Use independent observations for each view. Read `feedback`, redraw uncertain shapes or add a key, then recompute both sides. |
+| Finish each frame | `tinghua.frames.redraw` draws the whole scene from source strokes on blank paper, including holds. Repeat with `verify=True`. | Watch the motion and inspect the actual overlap and first visible marks. A reproducible frame can still convey the wrong gesture. |
+
+Run `tinghua guide motion` for [Python examples](src/tinghua/guides/MOTION.md). The CLI does not automatically run every solver. The host controls search, file access and approval. No model or network connection is needed to replay saved source work.
+
+**Choose the dependencies for your shot.** NumPy covers basic interpolation, explicit junctions and sparse checks. Install the wheel with `[atelier]` for SciPy junction suggestions, the default partial-guide solver and OpenCV-assisted `between --match`. Add `[contact]` for IPC Toolkit contact checks. From source, `python -m pip install ".[atelier,contact]"` installs both. GPU motion kernels require double-precision OpenCL. Verify the intended operation on a sample before a long take.
+
 ## Brushes, materials and animation
 
 [First marks](src/tinghua/guides/START.md) · [Material samples](src/tinghua/guides/SAMPLES.md) · [Studies](src/tinghua/guides/PRACTICE.md) · [Brushes and techniques](examples/README.md) · [Painting in Python](ATELIER.md) · [Action works](ACTION_WORK.md) · [Agent guide (中文)](AGENT_GUIDE.md)
@@ -209,7 +225,7 @@ On macOS, `auto` and `gpu` prefer Metal. Select `metal` to require it or `opencl
 To try studio materials, add the `atelier` extra (SciPy and OpenCV) to the same environment. Run the commands below from the wheel folder on Windows. For a source installation, use `python -m pip install ".[atelier]"` instead of the first command.
 
 ```powershell
-uv pip install --python .venv/Scripts/python.exe ".\tinghua_engine-0.3.0a9-py3-none-any.whl[atelier]"
+uv pip install --python .venv/Scripts/python.exe ".\tinghua_engine-0.3.0-py3-none-any.whl[atelier]"
 tinghua guide start
 tinghua sample wet-oil contact.png
 tinghua guide wash-ink
@@ -267,7 +283,7 @@ with session("reed.th") as call:
 
 Use `tinghua.agent.handle` for one request or `session` for sequential calls on one file. Check `current` across reads and close the session before moving the file.
 
-## Scope of this alpha
+## Scope and limitations
 
 Use `tinghua device --capabilities` to check device eligibility. This does not compile kernels or verify a replay. Linux defaults to NumPy for ordinary sheets. Set `TINGHUA_DEVICE=opencl` to try an FP64 OpenCL device. Use trusted local files. Close a drawing before copying or syncing it. A `.th` can retain old branches and hidden strokes.
 

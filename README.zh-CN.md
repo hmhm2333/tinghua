@@ -4,7 +4,7 @@
 
 听画是一个在本地运行的可编程绘画引擎。Agent 可以从白纸起笔，自己写笔法，边看边改。你可以在画到一半时改变主意，指定想保留的部分，甚至只改几笔。
 
-[English](README.md) · [十分钟上手](#十分钟上手) · [接入自己的 Agent](#接入自己的-agent) · [下载预发布版 0.3.0a9](https://github.com/hmhm2333/tinghua/releases/tag/v0.3.0-alpha.9) · [MIT 许可](LICENSE)
+[English](README.md) · [十分钟上手](#十分钟上手) · [接入自己的 Agent](#接入自己的-agent) · [动画分工](#astra-和听画怎样一起做动画) · [下载正式版 0.3.0](https://github.com/hmhm2333/tinghua/releases/tag/v0.3.0) · [MIT 许可](LICENSE)
 
 > 花和自行车留着。把遮阳篷换成蓝色，再让一只橘猫睡在阳光里。
 
@@ -30,28 +30,26 @@
 
 ### 1. 安装
 
-**动画开发版**　要使用本分支的[运动计算接口](src/tinghua/guides/MOTION.md)和 `tinghua between`，请在新虚拟环境中从当前源码目录运行 `python -m pip install .`，再读 `tinghua skill` 和 `tinghua guide motion`。下方的 Alpha 9 安装包尚未包含这些功能。
-
 **从 Mac 开始**　下载同版 wheel 后，在下载目录使用 Python 3.12 或更高版本。普通纸可以用 CPU。Metal 支持仍在实验阶段，尚未完成 Mac 真机验证。
 
 ```sh
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install ./tinghua_engine-0.3.0a9-py3-none-any.whl
+python -m pip install ./tinghua_engine-0.3.0-py3-none-any.whl
 tinghua device --capabilities
 tinghua demo flowers.th
 tinghua desk flowers.th
 ```
 
-按 Ctrl+C 关闭画台。要试工作室画材，在同一环境运行 `python -m pip install "./tinghua_engine-0.3.0a9-py3-none-any.whl[atelier]"`，再按下方的 [Metal 验收说明](examples/METAL.md) 实测。只用 CPU 画普通纸时，可先运行 `export TINGHUA_DEVICE=cpu`。
+按 Ctrl+C 关闭画台。要试工作室画材，在同一环境运行 `python -m pip install "./tinghua_engine-0.3.0-py3-none-any.whl[atelier]"`，再按下方的 [Metal 验收说明](examples/METAL.md) 实测。只用 CPU 画普通纸时，可先运行 `export TINGHUA_DEVICE=cpu`。
 
 **Windows**　在 Windows 上准备 Python 3.12 和 PowerShell 7.4+。选下面一种方式，在同一个窗口继续。命令报错时先停下排查。
 
-**使用 wheel。** 从 [GitHub Releases](https://github.com/hmhm2333/tinghua/releases/tag/v0.3.0-alpha.9) 下载 `tinghua_engine-0.3.0a9-py3-none-any.whl` 到空目录，在该目录执行以下命令。需要 uv 和可用的 NumPy 2.x 缓存或网络连接。只有 wheel 也能画。要离线查阅中文说明、示例和协议，请一起下载并解开同版本源码包。
+**使用 wheel。** 从 [GitHub Releases](https://github.com/hmhm2333/tinghua/releases/tag/v0.3.0) 下载 `tinghua_engine-0.3.0-py3-none-any.whl` 到空目录，在该目录执行以下命令。需要 uv 和可用的 NumPy 2.x 缓存或网络连接。只有 wheel 也能画。要离线查阅中文说明、示例和协议，请一起下载并解开同版本源码包。
 
 ```powershell
 python -m venv --without-pip .venv
-uv pip install --python .venv/Scripts/python.exe .\tinghua_engine-0.3.0a9-py3-none-any.whl
+uv pip install --python .venv/Scripts/python.exe .\tinghua_engine-0.3.0-py3-none-any.whl
 ```
 
 **从源码安装。** 如果已有源码，直接在 `pyproject.toml` 所在目录执行以下命令。pip 可能需要联网获取构建依赖和 NumPy。
@@ -154,7 +152,7 @@ tinghua redo still.th --if-current $back.current
 
 - **工作方法。** 运行 `tinghua skill` 读取[随包 Skill](src/tinghua/SKILL.md)。如果宿主从目录发现技能，可以用 `tinghua skill --export ./skills/tinghua` 导出到它识别的新目录。导出不会覆盖已有文件或改动宿主配置。升级后记得更新导出的副本。
 - **参考画。** 让实际落笔的 Agent 打开原图。保存中稿后，运行 `tinghua review draft.th check.png`，打开 PNG 与原图对照。[临摹和看稿](AGENT_GUIDE.md#临摹和看稿)里有两稿并排查看的方法。
-- **技法和原作。** 先用 `tinghua guide practice` 按问题找画法。比如 `tinghua guide vuillard --export reading --code` 会导出一页导读和可修改的局部笔迹代码。需要两幅馆藏原作时，先解压[同版本原作包](https://github.com/hmhm2333/tinghua/releases/tag/v0.3.0-alpha.9)，再给命令加上 `--references references`。产品示例与接画演示不随导读交给画者。
+- **技法和原作。** 先用 `tinghua guide practice` 按问题找画法。比如 `tinghua guide vuillard --export reading --code` 会导出一页导读和可修改的局部笔迹代码。需要两幅馆藏原作时，先解压[同版本原作包](https://github.com/hmhm2333/tinghua/releases/tag/v0.3.0)，再给命令加上 `--references references`。产品示例与接画演示不随导读交给画者。
 
 ### 试一次交接
 
@@ -184,6 +182,24 @@ tinghua desk sketch.th
 
 自由描述需要另接可信画者，例如 `tinghua desk sketch.th --painter my_painter.py`。这段程序以你的权限运行，每次提交时会收到原话、整幅 PNG 和当前所有源笔，包括被遮住的笔。请先核对数据去向，详见[画者协议](FORMAT.md)。
 
+## Astra 和听画怎样一起做动画
+
+听画记录的是观察结果。每一笔都承载一个小的二维面，画者可以让它在连续画面中保持身份，也可以在机位、材质或画风变化时重新组织笔群。这里以 Astra 为例，其他能查看作品的绘画 Agent 也能照此工作。
+
+比如鸟衔起一根松线。Astra 先画喙靠近、夹住线、线刚刚绷紧的几个时刻，判断喙夹住哪一点、哪一段还在下垂。看不清夹持方式时，在宿主许可范围内主动查找并查看相近机位的视觉原相。静态画遇到疑点也一样，搜索时保留作品隐私。
+
+| 要判断的事 | 从哪里调用 | 仍需画者复核的部分 |
+|---|---|---|
+| 动作怎么发生 | `tinghua skill` 和 `tinghua guide observation` | Astra 每张对照原相与上一张实画，把主动方与动作对象一起起形，补足影响动作的遮挡下连接。 |
+| 哪些格可以试补 | `tinghua between keys.json` 用 CPU 检查短段面稿。Python 的 `assess_sparse` 接收有对应关系的点和已知事件时间窗。 | 回看提示区间及前后画。两端都看不到的转折可能漏掉。已有密稿才用 `reduce_keys` 精简。 |
+| 笔群怎样跟随 | `SourceTake`、`StrokeMotion`、`Skin` 和 `solve_material` 提供源笔运动、接点、纹理随动和双层材料面计算。 | Astra 决定哪些笔面应当连在一起，换画风时重组笔群，换笔刷后再看夹持点和线的松紧。 |
+| 交互是否成立 | `passage_check`、`layer_plan`、`route_views` 分别检查开口、换层和机位候选。 | 每个机位保留独立观察依据。读 `feedback`，重画关系不清的形或补关键姿态，再算两侧。 |
+| 怎样逐帧重绘 | `tinghua.frames.redraw` 每格从空纸按完整源笔重画，停留格也重画。再用 `verify=True` 复演。 | 连看动作，检查实际笔迹的遮挡和第一次露出。复演一致仍可能画错动作。 |
+
+运行 `tinghua guide motion` 查看 [Python 运算示例](src/tinghua/guides/MOTION.md)。CLI 不会自动跑遍所有求解器。搜索、文件访问和采纳权限由宿主控制。保存完整源稿后，离线复演无需模型。
+
+**按镜头选依赖。** 基础插值、已知接点和稀疏检查只需 NumPy。安装 wheel 时加 `[atelier]`，可用 SciPy 搜索候选接点、求解部分引导稿，配合 OpenCV 执行 `between --match`。加 `[contact]` 可用 IPC Toolkit 做接触检查。从源码运行 `python -m pip install ".[atelier,contact]"` 可同时安装两组扩展。运动 GPU 算子要求双精度 OpenCL，长镜头先试算实际会用的那一项。
+
 ## 笔刷、画材与动画
 
 [从第一笔开始](src/tinghua/guides/START.md) · [试画材](src/tinghua/guides/SAMPLES.md) · [按问题找画法](src/tinghua/guides/PRACTICE.md) · [笔刷与画法](examples/README.zh-CN.md) · [用 Python 作画](ATELIER.md) · [操作稿](ACTION_WORK.md) · [Agent 第一笔](AGENT_GUIDE.md)
@@ -209,7 +225,7 @@ Mac 上 `auto` 和 `gpu` 首选 Metal，`metal` 锁定该后端，`opencl` 可�
 试高级画材时，在上面的环境中加装 `atelier`，包含 SciPy 和 OpenCV。以下命令在 Windows 上下载 wheel 的目录中执行。源码用户改用 `python -m pip install ".[atelier]"`。
 
 ```powershell
-uv pip install --python .venv/Scripts/python.exe ".\tinghua_engine-0.3.0a9-py3-none-any.whl[atelier]"
+uv pip install --python .venv/Scripts/python.exe ".\tinghua_engine-0.3.0-py3-none-any.whl[atelier]"
 tinghua guide practice
 tinghua sample wet-oil contact.png
 tinghua swatch monet light.png
