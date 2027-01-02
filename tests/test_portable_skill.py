@@ -35,6 +35,16 @@ class PortableSkill(TestCase):
                      'route_views', 'solve_material', 'SciPy', 'fp64 OpenCL', 'verify=True'):
             self.assertIn(term, skill)
 
+    def test_revision_guidance_points_to_the_bundled_skill(self):
+        skill = cli('skill')
+        hint = json.loads(cli('agent', '--schema'))['guidance']['revision']
+        self.assertIn('tinghua skill', hint)
+        self.assertIn('创作原则.md', skill)
+        self.assertIn('Work.accept', skill)
+        for term in ('approved effects', 'source strokes', 'same scale'):
+            self.assertIn(term, hint)
+            self.assertIn(term, skill)
+
     def test_one_text_no_implicit_install_or_overwrite(self):
         text = cli('skill')
         self.assertEqual(list(Path.cwd().iterdir()), [])
