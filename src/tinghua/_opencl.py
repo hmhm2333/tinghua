@@ -1,5 +1,5 @@
 """Small OpenCL 1.2 host for the colour rasterizer. No bundled driver."""
-import atexit
+from weakref import finalize
 import ctypes as ct
 from contextlib import ExitStack
 from functools import lru_cache
@@ -39,7 +39,8 @@ class _Engine:
             self.set_arg = bind(self.lib, 'SetKernelArg', I, P,U,Z,P)
             self.enqueue = bind(self.lib, 'EnqueueNDRangeKernel', I, P,P,U,P,P,P,U,P,P)
             self.read = bind(self.lib, 'EnqueueReadBuffer', I, P,P,U,Z,Z,P,U,P,P)
-            atexit.register(stack.pop_all().close)
+            # Release callbacks retain OpenCL functions, never the owning engine.
+            finalize(self, stack.pop_all().close)
 
     def create(self, stack, kind, types, *args, release=None):
         err = I()

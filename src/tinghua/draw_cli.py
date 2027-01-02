@@ -44,6 +44,13 @@ def _guidance():
                      'not enforce contact between keys.',
         between='Engine: propose geometry between known keys. Artist: compare neighboring '
                 'drawings, choose a candidate, hold if readable, or draw a new key and recompute.',
+        sparse='Python tinghua.motion: assess_sparse checks matched points and supplied event '
+               'windows. Read feedback by group and interval. Astra revisits references, regroups '
+               'or redraws affected forms and rechecks both sides. Check intent even without alerts. '
+               'Use reduce_keys only on existing drawings.',
+        routing='CLI between checks face candidates on CPU. It does not run sparse, material or '
+                'multiview checks. Read tinghua guide motion for Python calls. GPU motion kernels '
+                'require fp64 OpenCL. Device discovery does not verify execution.',
         redraw='Engine: render every exposure from blank paper with complete source strokes, '
                'including holds. No image warps or copied frames. No model call per tick required.',
         preview='Review full and detail views in motion. Consider path, timing and what actually '
@@ -135,7 +142,9 @@ Optional browser desk:
     p.add_argument('--controls',action='store_true')
     p.add_argument('--allow-accept',action='store_true')
     p = commands.add_parser('between', allow_abbrev=False,
-                            help='inspect candidate geometry for a short take (guide observation)')
+                            help='inspect short face transitions on CPU (guide observation)',
+                            description='Inspect 2D face candidates on CPU. For sparse keys, materials '
+                                        'or multiple views use the Python API in tinghua guide motion.')
     p.add_argument('source', type=Path, help='JSON count, keys and optional hold list')
     p.add_argument('--match', action='store_true', help='use optional dense contour correspondence')
     p.add_argument('--output', type=Path, help='new JSON file for solved pages before painting')
@@ -344,6 +353,13 @@ def execute(a):
     return _state(s)
 
 
+def _write_guide(data):
+    if hasattr(sys.stdout, 'buffer'):
+        sys.stdout.buffer.write(data)
+    else:
+        sys.stdout.write(data.decode('utf8'))
+
+
 def main(argv=None):
     args = _args(argv)
     try:
@@ -351,10 +367,7 @@ def main(argv=None):
             from importlib.resources import files
             data = files('tinghua').joinpath('SKILL.md').read_bytes()
             if args.export is None:
-                if hasattr(sys.stdout, 'buffer'):
-                    sys.stdout.buffer.write(data)
-                else:
-                    sys.stdout.write(data.decode('utf8'))
+                _write_guide(data)
             else:
                 args.export.mkdir(parents=True, exist_ok=False)
                 with (args.export / 'SKILL.md').open('xb') as output:
@@ -381,7 +394,7 @@ def main(argv=None):
                 page = 'SILK_OIL'
             else:
                 page = 'DRY'
-            print(files('tinghua').joinpath('guides', page + '.md').read_text('utf8'))
+            _write_guide(files('tinghua').joinpath('guides', page + '.md').read_bytes())
             return
         if args.cmd == 'desk':
             from .desk import serve

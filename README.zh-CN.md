@@ -26,6 +26,8 @@
 
 ### 1. 安装
 
+**动画开发版**　要使用本分支的[运动计算接口](src/tinghua/guides/MOTION.md)和 `tinghua between`，请在新虚拟环境中从当前源码目录运行 `python -m pip install .`，再读 `tinghua skill` 和 `tinghua guide motion`。下方的 Alpha 9 安装包尚未包含这些功能。
+
 **从 Mac 开始**　下载同版 wheel 后，在下载目录使用 Python 3.12 或更高版本。普通纸可以用 CPU。Metal 支持仍在实验阶段，尚未完成 Mac 真机验证。
 
 ```sh

@@ -4,18 +4,25 @@ A shared screen coordinate in one frame is not a connection. suggest() only
 returns candidates for a drawing decision. project() requires explicit pairs.
 """
 
+from collections import defaultdict
+
 import numpy as np
-from scipy.sparse import coo_matrix
-from scipy.sparse.csgraph import connected_components
-from scipy.spatial import cKDTree
 
 from tinghua.topology import NeedsDrawing
+
+from .skin import _components
 
 
 def suggest(observed, tolerance=1.0e-6):
     z = np.asarray(observed, float)
     if z.ndim != 3 or z.shape[2] != 2 or len(z) < 2 or not np.isfinite(z).all():
         raise ValueError("give at least two complete, finite observations")
+    try:
+        from scipy.spatial import cKDTree
+    except ModuleNotFoundError as exc:
+        if exc.name != "scipy":
+            raise
+        raise RuntimeError("suggesting junctions needs the atelier extra") from exc
     pairs = cKDTree(z[0]).query_pairs(tolerance, output_type="ndarray")
     i, j = pairs.T
     stable = np.all(np.linalg.norm(z[:, i] - z[:, j], axis=2) <= tolerance, axis=0)
@@ -86,8 +93,17 @@ def project(proposal, offsets, observed, pairs, *, minimum=0.50001, band=(0.78, 
     if np.any(np.linalg.norm(p[k][:, i] - p[k][:, j], axis=2) > tol):
         raise NeedsDrawing("a declared junction does not persist in the drawings")
     n = p.shape[1]
-    C = coo_matrix((np.ones(len(i)), (i, j)), shape=(n, n))
-    count, ids = connected_components(C, directed=False)
+    # Reuse the seam graph for declared pairs. Number components by first
+    # point, including all untouched samples as independent singletons.
+    graph = defaultdict(set)
+    for u, v in links.tolist():
+        graph[u].add(v)
+        graph[v].add(u)
+    root = np.arange(n)
+    for group in _components(graph):
+        root[list(group)] = min(group)
+    labels, ids = np.unique(root, return_inverse=True)
+    count = len(labels)
     mass = np.bincount(ids)
     z = p[..., 0] + 1j * p[..., 1]
     q = np.zeros((count, len(z)), complex)

@@ -2,6 +2,12 @@
 
 先读 `tinghua guide observation`。Astra 观察原相和上一张，决定这次谁主动、作用到谁、哪些形和连接要重起。看不准时按权限主动查同类视觉原相，仍缺依据就补画、停留或跳过。确定关系之后，试能满足需要的最简单解法。每个曝光用完整源笔从空纸重演，保存候选和采纳理由。
 
+## 选择入口和设备
+
+`tinghua between` 在 CPU 上检查短段面稿，可选 `--match` 做轮廓对应。下面的稀疏原画、笔群、材料与多机位运算通过 Python 的 `tinghua.motion` 调用。执行 `between` 不会自动运行这些检查。
+
+先用 `tinghua device --capabilities` 查看绘制后端。它只检查设备选择。需要双精度 OpenCL 的动画算子要另用实际样本验证，Metal 绘制可用不代表这些算子可用。下例使用 CPU。已验证 OpenCL 时可显式传入 `device="gpu"`。仅支持 GPU 的扩展见各节。
+
 ## 从少量原画出发
 
 每个区间只放身份一致的同一笔或笔群材料点，形状为 `[点, xy]`。随角度转动的量先展开，再用 `project` 还原成可比较的纸面点。按画面尺度和观众能察觉的程度选容差。下例中的点已在同一观察平面，横向零点是一条有方向的观察线。
@@ -11,7 +17,7 @@ from tinghua.motion import Transition, assess_sparse, feedback, reduce_keys, rep
 
 keys = {10: [[-6, 1]], 17: [[2, 4]], 22: [[6, 2]]}
 cue = Transition("edge", 15, 16, lambda p: p[:, 0, 0])
-trial = assess_sparse(keys, 1., transitions=[cue], device="gpu")
+trial = assess_sparse(keys, 1., transitions=[cue], device="cpu")
 for task in feedback(trial, "A / foreground"):
     print(task.first, task.last, task.probe, task.gate, task.reason, task.action)
 if not trial.requests:
@@ -170,11 +176,11 @@ middle = styled.draw(3)
 
 自定义函数接收 keys、xy、width、offsets、query 五个同名参数。K 张稿，P 个点，Q 个查询时刻。xy 形状为 (K,P,2)，width 为 (K,P) 的结构半宽，offsets 给每笔首下标并以 P 收尾。返回 (Q,P,2) 位置与 (Q,P) 正半宽。输入只读，原画位置和结构半宽必须原样返回。take.input["width"] 仅记录画稿笔宽供核对，数值扩展经宿主收到的是组内结构半宽。field.predict、articulate.predict 可用 `functools.partial(fn, device="gpu")` 选择 OpenCL。只有部分计算在 GPU，默认 CPU，无自动切换。
 
-接点优先用 `SourceTake(..., junctions=[(("tip", 0), ("stem", 1))])` 按笔名与从零起的路径点号指定，兼容原展平点号。仅供已确认不能分离的点对。junctions.suggest 只能指出持续重合的候选。若原画不支持连接，重新观察。
+接点优先用 `SourceTake(..., junctions=[(("tip", 0), ("stem", 1))])` 按笔名与从零起的路径点号指定，兼容原展平点号。仅供已确认不能分离的点对。已知接点的投影只需 NumPy。junctions.suggest 需要 atelier 扩展中的 SciPy，只能指出持续重合的候选。若原画不支持连接，重新观察。
 
 ## 一张完整画和几张引导稿
 
-`GuideTake(complete, exposure, active_ids, guides, guide_solver=grouped)` 的 complete 是完整画，exposure 是它所在的原画格号，guides 是格号到稀疏画稿的映射。每张引导稿包含相同的引导笔，每个需要推算其余笔的组至少三支引导笔，全部给出的组直接采用对应轨迹。引导笔按 active_ids 中的相对顺序排列，在完整画格与原笔逐项一致。引导笔固定笔宽。先用 guide_solver 得到引导轨迹，再由默认 guided.predict 把其余笔分配到可能的运动区域。可传 solver 替换第二步。检查交叉处的细笔是否跟错对象，特别是支架与弹簧、船舱与帆。必要时把错跟的笔加入引导稿。
+部分引导稿的默认空间求解器需要 atelier 扩展中的 SciPy，也可以显式传入自己的 solver。完整覆盖或仅校验输入无需加载默认求解器。`GuideTake(complete, exposure, active_ids, guides, guide_solver=grouped)` 的 complete 是完整画，exposure 是它所在的原画格号，guides 是格号到稀疏画稿的映射。每张引导稿包含相同的引导笔，每个需要推算其余笔的组至少三支引导笔，全部给出的组直接采用对应轨迹。引导笔按 active_ids 中的相对顺序排列，在完整画格与原笔逐项一致。引导笔固定笔宽。先用 guide_solver 得到引导轨迹，再由默认 guided.predict 把其余笔分配到可能的运动区域。可传 solver 替换第二步。检查交叉处的细笔是否跟错对象，特别是支架与弹簧、船舱与帆。必要时把错跟的笔加入引导稿。
 
 ## 可以重新起形的面稿
 

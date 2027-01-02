@@ -97,6 +97,23 @@ class Surfaces(unittest.TestCase):
         all_one = SourceTake(guides, groups={i: "one" for i in ids[:6]})
         self.assertEqual(len(all_one.groups), 1)
 
+    def test_all_guides_need_no_spatial_extension(self):
+        full = sketch(0)
+        ids = [r["id"] for r in full.actions]
+        take = GuideTake(full, 0, ids, {0: full, 4: sketch(4)})
+        np.testing.assert_array_equal(take.points, take.guide.points)
+
+    def test_junction_components_and_isolates(self):
+        from tinghua.motion.junctions import project
+
+        x = np.array([[0, 0], [5, 0], [5, 0], [10, 0], [5, 0], [5, 5]], float)
+        points = np.stack([x, x+1, x+2])
+        points[1, 1, 1] += .3
+        result, report = project(points, [0, 2, 4, 6], [0, 2], [(4, 2), (1, 2)])
+        self.assertEqual(report["nodes"], 4)
+        np.testing.assert_allclose(result[1, [1, 2, 4]], [[6, 1.1]]*3)
+        np.testing.assert_array_equal(result[:, [0, 3, 5]], points[:, [0, 3, 5]])
+
     def test_named_junctions(self):
         keys = {}
         for k in (0, 2):

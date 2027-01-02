@@ -257,8 +257,6 @@ class GuideTake(SurfaceTake):
 
     def __init__(self, complete, exposure, active_ids, guides, *, solver=None, guide_solver=linear,
                  groups=None, sections=None):
-        if solver is None:
-            from .guided import predict as solver
         self.template = deepcopy(painting(complete))
         self.ids = list(active_ids)
         if len(set(self.ids)) != len(self.ids):
@@ -330,6 +328,13 @@ class GuideTake(SurfaceTake):
                         guides=np.searchsorted(group, selected[local]), tracks=tracks)
             for array in data.values():
                 array.setflags(write=False)
+            if solver is None:
+                try:
+                    from .guided import predict as solver
+                except ModuleNotFoundError as exc:
+                    if exc.name != "scipy":
+                        raise
+                    raise RuntimeError("partial GuideTake needs the atelier extra or a solver") from exc
             recovered = recover(**data, index=exposure-int(self.query[0]), solver=solver)
             if recovered.shape != (len(self.query), len(at), 2):
                 raise NeedsDrawing("invalid material result")

@@ -220,6 +220,9 @@ class AgentWorkflow(TestCase):
             agent = json.loads(cli("agent", "--schema"))
             work = json.loads(cli("work", "--schema"))
             self.assertEqual(agent["guidance"], work["guidance"])
+            self.assertIn("assess_sparse", agent["guidance"]["sparse"])
+            self.assertIn("feedback", agent["guidance"]["sparse"])
+            self.assertIn("fp64 OpenCL", agent["guidance"]["routing"])
             self.assertNotIn("accept", [t["name"] for t in agent["tools"]])
             command = agent["guidance"]["guide"]
             for topic in ("start", "practice", "continuity"):

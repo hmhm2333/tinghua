@@ -167,3 +167,25 @@ class KeyTests(unittest.TestCase):
 @unittest.skipUnless(os.environ.get("TINGHUA_DEVICE") == "gpu", "requires OpenCL fp64")
 class GPUKeys(KeyTests):
     device = "gpu"
+
+    def test_mixed_passes_reuse_compiled_kernels(self):
+        from tinghua.motion.stroke import _kernel
+
+        keys = {0: [[0, 0]], 2: [[2, 0]], 4: [[4, 0]]}
+        track = MaterialTrack(self.samples["rain-tight"], True, 30, "gpu")
+        paths = [[[[-1, 1]]], [[[5, 1]]]]
+        faces = [[[[0, 0], [3, 0], [3, 2], [0, 2]]]] * 2
+        gates = {"edge": [[[0, 0], [0, 2]]] * 2}
+
+        def run():
+            assess_sparse(keys, 1., device="gpu").require()
+            self.assertEqual(reduce_keys(keys, 1., device="gpu"), (0, 4))
+            passage_check(paths, gates, [[("edge", -1)]], faces=faces, device="gpu").require()
+            self.assertTrue(feedback(corner_check(track, device="gpu"), "fold"))
+
+        run()
+        before = _kernel.cache_info()
+        run()
+        after = _kernel.cache_info()
+        self.assertEqual(after.misses, before.misses)
+        self.assertGreaterEqual(after.hits - before.hits, 5)

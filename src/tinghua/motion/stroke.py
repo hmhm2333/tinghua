@@ -1,13 +1,15 @@
 """Stroke-local geometry, exposure clocks and directed material attachments."""
 from dataclasses import dataclass, field
-from functools import lru_cache
+from functools import cache
 
 import numpy as np
 
 from tinghua.topology import NeedsDrawing
 
 
-@lru_cache(maxsize=4)
+# Internal names come from the finite set of packaged kernels.
+# A mixed take can dispatch more than four on every exposure.
+@cache
 def _kernel(name):
     from tinghua._opencl import _Engine
 

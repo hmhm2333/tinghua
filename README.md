@@ -26,6 +26,8 @@ The built-in demo paints **flowers in a blue jug**. The market above is a separa
 
 ### 1. Install
 
+**Motion development snapshot** — For the [motion API](src/tinghua/guides/MOTION.md) and `tinghua between`, install this checkout with `python -m pip install .` in a fresh virtual environment. Run `tinghua skill` and `tinghua guide motion`. The Alpha 9 wheels below predate these features.
+
 **macOS quick start**　Download the matching wheel from the release above. Run these commands in its folder with Python 3.12 or later. Plain paper can also run on CPU. Metal is experimental and awaits testing on a Mac.
 
 ```sh

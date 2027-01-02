@@ -61,7 +61,18 @@ jobs:
           catalog = read(cli, 'studies')
           assert not catalog['studies'] and len(catalog['brushes']) == 6
           assert len(catalog['materials']) == 15 and 'wash-ink' in catalog['materials']
-          assert len(catalog['palettes']) == 7
+          palettes = [p['name'] for p in catalog['palettes']]
+          assert sorted(palettes) == sorted([
+              'graphite', 'vuillard', 'lingnan', 'ink', 'xieyi', 'silk', 'vangogh', 'monet'
+          ])
+          for args in [('skill',), ('guide', 'observation'), ('guide', 'motion')]:
+              instructions = subprocess.check_output([cli, *args], env={**os.environ, 'PYTHONIOENCODING': 'cp1252'})
+              assert all(term in instructions.decode('utf-8') for term in ('assess_sparse', 'feedback', 'reduce_keys'))
+          subprocess.run([py, '-I', '-c',
+              "from tinghua.motion import assess_sparse, feedback, reduce_keys; "
+              "k = {0:[[0,0]], 2:[[2,0]], 4:[[4,0]]}; "
+              "assert not feedback(assess_sparse(k, 1), 'line'); "
+              "assert reduce_keys(k, 0) == (0, 4)"], check=True)
           assert read(cli, 'work', '--schema')['protocol'] == 'tinghua/2'
           assert read(cli, 'review', 'flower.th', 'mirror.png', '--mirror')['readonly']
           for topic in ['start', 'practice', 'samples'] + [p['guide'] for p in catalog['palettes']]:
