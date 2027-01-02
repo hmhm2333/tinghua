@@ -23,6 +23,12 @@ class PortableSkill(TestCase):
     def setUp(self):
         self.enterContext(chdir(self.enterContext(TemporaryDirectory())))
 
+    def test_sparse_instructions_reach_the_creator(self):
+        for call in [('skill',), ('guide', 'motion'), ('guide', 'observation')]:
+            text = cli(*call)
+            for term in ('Astra', 'assess_sparse', 'feedback', 'reduce_keys'):
+                self.assertIn(term, text)
+
     def test_one_text_no_implicit_install_or_overwrite(self):
         text = cli('skill')
         self.assertEqual(list(Path.cwd().iterdir()), [])

@@ -2,6 +2,32 @@
 
 先读 `tinghua guide observation`。Astra 观察原相和上一张，决定这次谁主动、作用到谁、哪些形和连接要重起。看不准时按权限主动查同类视觉原相，仍缺依据就补画、停留或跳过。确定关系之后，试能满足需要的最简单解法。每个曝光用完整源笔从空纸重演，保存候选和采纳理由。
 
+## 从少量原画出发
+
+每个区间只放身份一致的同一笔或笔群材料点，形状为 `[点, xy]`。随角度转动的量先展开，再用 `project` 还原成可比较的纸面点。按画面尺度和观众能察觉的程度选容差。下例中的点已在同一观察平面，横向零点是一条有方向的观察线。
+
+```python
+from tinghua.motion import Transition, assess_sparse, feedback, reduce_keys, replaceable
+
+keys = {10: [[-6, 1]], 17: [[2, 4]], 22: [[6, 2]]}
+cue = Transition("edge", 15, 16, lambda p: p[:, 0, 0])
+trial = assess_sparse(keys, 1., transitions=[cue], device="gpu")
+for task in feedback(trial, "A / foreground"):
+    print(task.first, task.last, task.probe, task.gate, task.reason, task.action)
+if not trial.requests:
+    candidate = trial.require()
+```
+
+保形曲线与等速直线分歧大时，返回区间、点和分歧峰值时刻。这是敏感性提示。两端都看不到的转折可能完全漏掉。可选的 `Transition` 要求带符号量由非正变正一次，转换后的第一格落在闭区间内。反向时取负，反复通过先分段。计时与显笔分别检查，移动开口仍需 `passage_check`，独立机位证据仍需 `route_views`。没有见证画时保留不确定性，禁止用自己补出的画自证。
+
+对 `SparsePlan`、`ViewPlan`、`PassageReport`、`Visibility`、材料角点、球体间隙或接触报告，调用 `feedback(report, scope, offset=起始格)` 取得同一格式的退回信息。局部零基时间才加偏移，稀疏检查已经使用传入的原画时间。材料子步先按对应时钟解释。可捕获 `IdentityError` 和 `InfeasibleMaterial` 交给同一入口。扩展可以交回 `DrawingRequest` 并明确 kind，使用 identity、turn、view、passage、material 或 ink。按 observation 中的分工处理后复算。数值检查没有退回仅代表已检查的条件成立，不能替代实际落笔、连续碰撞验证或 Astra 的审看。引擎不会自行联网或调用模型。
+
+## 已有密稿的精简
+
+`replaceable(keys, time, tolerance, device="gpu")` 只试去掉一个时点。多个时点分别可删，未必能一起删。`reduce_keys(keys, tolerance, locked=事件时点, check=区间检查, device="gpu")` 返回保留时点，包括首尾。误差按原始全套画的逐格保形曲线和每个对应点的欧氏距离计算。需要从材料参数还原纸面点时，传入逐格独立的 `project(xy)`。可用 `check(first, xy)` 验证该段含两端的每格关系，返回真才允许。两端外另有切线参考时一并传入并锁住内侧边界。无可行解会抛出 NeedsDrawing。
+
+四个相邻保留时点决定中间一段。GPU 批算候选，CPU 保存末三点的最短路径。仅在固定时点、同一插值和区间独立约束下保证最少张数，候选数最坏随时点数量的四次方增长。先按动作关系分短段。跨段的换层净空、连续碰撞、多个笔群同步及实际源笔需整段再验。拒绝后保留原稿，补充证据或锁定必要转折重新求解。不能宣称整镜的绝对下限。
+
 ## 多机位的局部约束与换层
 
 先由 Astra 对齐事件、同一材料点和可分开的笔群，确定转折、遮挡次序和不能移动的原画。视角变化、身份或接触关系不清时，先找同方向的视觉原相。每个判断区间只覆盖同一段运动关系。点序依照材料身份，不跟着轮廓极值跑。

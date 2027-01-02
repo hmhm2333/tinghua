@@ -13,6 +13,7 @@ from tinghua.topology import NeedsDrawing
 from tinghua.work import Work
 
 from ._arrays import validate
+from .feedback import IdentityError
 from .surface import SurfaceTake, _gather, _group_indices, _sections, _links
 
 
@@ -77,7 +78,7 @@ class SourceTake(SurfaceTake):
         self.canvas, self.material, base = _rows(page)
         ids = [r["id"] for r in base]
         if len(set(ids)) != len(ids):
-            raise NeedsDrawing("repeated contact identity")
+            raise IdentityError(keys[0], "repeated contact identity")
         selected = None if owners is None else set(owners)
         if selected is not None and selected - set(r["owner"] for r in base):
             raise ValueError("unknown stroke owner")
@@ -94,19 +95,19 @@ class SourceTake(SurfaceTake):
         for k in keys:
             canvas, material, rows = _rows(self.original[k])
             if canvas != self.canvas or material != self.material or [r["id"] for r in rows] != ids:
-                raise NeedsDrawing(f"changed sheet, order or identity at {k}")
+                raise IdentityError(k, f"changed sheet, order or identity at {k}")
             points = []
             values = []
             samples_at_key = []
             for i, r in enumerate(rows):
                 if before[i] != (_rest(r) if i in moving else encode(r)):
-                    raise NeedsDrawing(
-                        f"changed material, pressure, identity or unselected mark at {k}: {ids[i]}"
+                    raise IdentityError(
+                        k, f"changed material, pressure, identity or unselected mark at {k}: {ids[i]}"
                     )
                 if i not in moving:
                     continue
                 if any(len(r[field]) != len(base[i][field]) for field in ("xy", "w")):
-                    raise NeedsDrawing(f"point or width correspondence required at {k}: {ids[i]}")
+                    raise IdentityError(k, f"point or width correspondence required at {k}: {ids[i]}")
                 curve = np.array(r["xy"]).reshape(-1, 2)
                 s = np.r_[0.0, np.linalg.norm(np.diff(curve, axis=0), axis=1).cumsum()]
                 points.append(curve)

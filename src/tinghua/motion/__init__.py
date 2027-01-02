@@ -3,6 +3,8 @@
 from .checks import corner_check, fixed_crossings
 from .contact_check import contact_check, piercing_edges
 from .correction import observe, revise
+from .feedback import Handoff, IdentityError, InfeasibleMaterial, feedback
+from .keyframes import SparsePlan, Transition, assess_sparse, interpolate_keys, reduce_keys, replaceable
 from .layers import Visibility, layer_plan, section_distance, visibility
 from .material import MaterialTrack, solve_material, visible_samples
 from .obstacles import SphereContact, SurfaceContact, sphere_check
@@ -15,6 +17,16 @@ from .surface import StrokeSurface
 from .views import ViewDecision, ViewPlan, route_views
 
 __all__ = [
+    "Handoff",
+    "IdentityError",
+    "InfeasibleMaterial",
+    "replaceable",
+    "SparsePlan",
+    "Transition",
+    "assess_sparse",
+    "feedback",
+    "interpolate_keys",
+    "reduce_keys",
     "Attachment",
     "Band",
     "Crossing",

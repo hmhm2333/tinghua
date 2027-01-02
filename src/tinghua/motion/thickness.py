@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from .feedback import InfeasibleMaterial
 from .material import MaterialTrack
 from .stroke import _kernel
 
@@ -45,13 +46,10 @@ def reconstruct(track, *, clearance_factor=1.5, orientation=1):
         kernel.run(
             data[s], [mid[s], axis[s], tri, opts], (r * c, len(data[s]), c, len(tri))
         )
-    if (
-        np.isnan(data).any()
-        or not np.isfinite(data[..., :4]).all()
-        or np.any(data[..., 5] <= 0)
-        or np.any(data[..., 3] <= 0)
-    ):
-        raise ValueError("mid-surface has no feasible normal or clearance")
+    invalid = (np.isnan(data).any(axis=-1) | ~np.isfinite(data[..., :4]).all(axis=-1) |
+               (data[..., 5] <= 0) | (data[..., 3] <= 0))
+    if invalid.any():
+        raise InfeasibleMaterial(np.unique(np.nonzero(invalid)[0]))
     half = data[..., :3] * 0.5
     q = np.stack((mid - half, mid + half), axis=1)
     untouched = (data[..., 7] == 0) & (data[..., 3] == 1)

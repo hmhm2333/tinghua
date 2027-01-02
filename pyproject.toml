@@ -35,6 +35,8 @@ source-include = [
     ".gitattributes",
     ".gitignore",
     "tests/*.py",
+    "tests/motion_samples.npz",
+    "tests/motion_samples.md",
     "examples/*.py",
     "examples/*.md",
     "extensions/README.md",

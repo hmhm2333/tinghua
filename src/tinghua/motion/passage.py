@@ -190,6 +190,7 @@ class DrawingRequest:
     last: int
     reason: str
     gate: str = ""
+    kind: str = ""
 
 
 @dataclass(frozen=True)
@@ -213,11 +214,11 @@ class PassageReport:
         return self
 
 
-def _runs(mask, reason):
+def _runs(mask, reason, kind=""):
     for k, row in enumerate(mask.T):
         edges = np.flatnonzero(np.diff(np.r_[False, row, False]))
         for a, b in edges.reshape(-1, 2):
-            yield DrawingRequest(k, int(a), int(b)-1, reason)
+            yield DrawingRequest(k, int(a), int(b)-1, reason, kind=kind)
 
 
 def _routes(events, routes, margins, solid, t):
@@ -260,7 +261,7 @@ def _foreground(ink, faces, locked, tolerance, device):
     for i, (row, frame) in enumerate(zip(distances, ink)):
         for k, d in enumerate(np.split(row, np.cumsum(list(map(len, frame)))[:-1])):
             conflict[i, k] = locked[i, k] and np.any(d > tolerance)
-    return _runs(conflict, "foreground before passage")
+    return _runs(conflict, "foreground before passage", "ink")
 
 
 def passage_check(paths, gates, routes, *, faces=None, radii=None, margin=0.,
