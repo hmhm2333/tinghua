@@ -1,28 +1,32 @@
 # 听画 · Tinghua
 
-**0.3.0a9 · [GitHub 预发布版](https://github.com/hmhm2333/tinghua/releases/tag/v0.3.0-alpha.9)** · [临时笔法与试画](src/tinghua/guides/STUDIO.md) · [按问题找画法](src/tinghua/guides/PRACTICE.md) · [试画材](src/tinghua/guides/SAMPLES.md) · [从空纸作画](ATELIER.md) · [操作稿](ACTION_WORK.md)
+**让绘画成为 Agent 的一种基础能力。**
 
-**让 Agent 使用听画**　先运行 `tinghua skill`。需要独立技能目录时，用 `tinghua skill --export ./skills/tinghua` 导出同一份 [SKILL.md](src/tinghua/SKILL.md)。请按宿主约定选择新目录，不会覆盖已有 Skill 或自动修改宿主设置。安装引擎后可直接用 `from tinghua.frames import redraw` 做逐帧重绘与复验。
+听画是一个在本地运行的可编程绘画引擎。Agent 可以从白纸起笔，自己写笔法，边看边改。你可以在画到一半时改变主意，指定想保留的部分，甚至只改几笔。
 
-**给 Agent 一张画临摹**　让实际落笔的 Agent 打开原图。保存中稿后，运行 `tinghua review draft.th check.png`，打开 PNG 与原图对照。保留中稿，再在副本上修改。[看稿与接画](AGENT_GUIDE.md#临摹和看稿)里有两稿并排查看的方法。升级后，若宿主仍在使用以前导出的 Skill，请同步更新那份副本。
+[English](README.md) · [十分钟上手](#十分钟上手) · [接入自己的 Agent](#接入自己的-agent) · [下载预发布版 0.3.0a9](https://github.com/hmhm2333/tinghua/releases/tag/v0.3.0-alpha.9) · [MIT 许可](LICENSE)
 
-[English](README.md) · [Agent 第一笔](AGENT_GUIDE.md) · [笔刷与画法](examples/README.zh-CN.md) · [文件格式与协议](FORMAT.md)
-
-**创作入口**　`tinghua guide practice` 可以只给画者一页观察。`tinghua guide vuillard --export reading --code` 另附可改的局部笔迹。需要人类原作时，另下载并解压[同版本原作包](https://github.com/hmhm2333/tinghua/releases/tag/v0.3.0-alpha.9)，追加 `--references references`。产品示例与接画演示不随导读交给画者。
-
-想把几次落色沿同一路径调整，读 `tinghua guide passes`。想控制提按与顿挫，读 `tinghua guide pace`。相邻画之间想保留局部笔性，读 `tinghua guide continuity`。加 `--export study --code` 可以只带走这一页和可改源码。三项都不附图版。
-
-**听画让人和 AI Agent 在同一张画上接着画。** 从白纸起笔，边画边看，改动满意后再保存。每一笔的路径、宽度、压感、颜色和顺序都保存在本地的 `.th` 作品里。
-
-命令行、Python 和本地浏览器画台共用同一份作品。普通纸在 Windows 优先 OpenCL，在 macOS 优先 Metal。工作室需要 atelier 依赖和 GPU。Windows NVIDIA OpenCL 已实测，macOS Metal 待真机验收，Linux 暂无工作室后端。听画不绑定模型。
+> 花和自行车留着。把遮阳篷换成蓝色，再让一只橘猫睡在阳光里。
 
 ![海边花市接画前后。左图是红白条纹篷，右图换成蓝白篷，自行车旁多了一只打盹的橘猫。](assets/market-handoff.jpg)
 
-*《海边花市的晴午》接画前后。* 接手的 Agent 拿到作品副本，读源笔和字符采样，改了遮阳篷的 878 笔，又添了 332 笔画橘猫和阳光。其余 17,909 笔的内容和顺序都保留了下来。
+*《海边花市的晴午》接画前后。* 接手的 Agent 在作品副本上读了源笔和画面的字符采样，改了遮阳篷的 878 笔，又添了 332 笔画橘猫和阳光。**其余 17,909 笔的内容和顺序都保留了下来。**
+
+## 为什么能接着画？
+
+同一座花市，有人记住的是花，有人记住的是阳光穿过遮阳篷的样子。看到画面一点点铺开，你也许才想起自己最想画的是什么。
+
+听画的 `.th` 文件既存画面，也存画出它的每一笔，包括路径、宽度、压感、颜色和顺序。想改一处光色，Agent 可以回到铺底的那几笔，保留后来叠上去的花瓣，也可以顺着眼前的画面再覆一层。
+
+- **画到一半，可以改口。** 在[浏览器画台](#可选的浏览器画台)看笔迹逐渐铺开，随时暂停，保留眼前这一稿，再换个方向。命令行和 Python 也能在没有界面的环境里接着画。
+- **只为这幅画，写一种笔法。** 芦苇的末端怎样提起，水里的倒影在哪里断开，Agent 可以用一小段 [Python 函数](src/tinghua/guides/STUDIO.md)来试。听画负责计算画笔和材料的作用。想以后调整这个函数，就把脚本和作品一起保存。
+- **换一个 Agent，也能从这一稿继续。** 接手者可以读出已有笔迹，先试改，看过结果再保存。交接时，把画面本身看不出来的意图也告诉它，比如“这片空白是特意留下的”。
+
+听画不内置模型。要在画台里自由对话，请接入自己的 Agent。宿主决定 Agent 能看到什么、能改哪些笔、数据发往哪里。
 
 ## 十分钟上手
 
-内置示范画的是**蓝壶里的花**。上面的海边花市是另一次创作。安装后，离线示范不需要 GPU、账号或模型。听画不附带 AI 模型。
+内置示范画的是**蓝壶里的花**。上面的海边花市是另一次创作。安装后，离线示范不需要 GPU、账号或模型。
 
 ### 1. 安装
 
@@ -65,32 +69,7 @@ tinghua --help
 tinghua device
 ```
 
-**普通稿的渲染设备**　`tinghua device` 显示实际选择和原因。默认 `auto` 在 64 位 Windows 优先用支持双精度（`cl_khr_fp64`）和在线编译的 OpenCL GPU。缺少支持时用 NumPy。Windows 路径准备在 CPU，GPU 计算笔触覆盖、纹理和混色。单次小图可能花更多时间在驱动初始化上。用 `$env:TINGHUA_DEVICE = "cpu"` 强制 CPU，设为 `"gpu"` 时缺设备会报错，设为 `"auto"` 恢复。编译和运行错误会直接报告。遇到复演差异请保留原作，按下文比较。
-
-### Mac 上验证 Metal（实验性）
-
-在解开的同版源码目录中，用已有 Python 3.12 以上且安装了 `tinghua-engine[atelier]` 的环境运行 `python3 examples/check_metal.py`。也可以在具备 NumPy、SciPy 和 OpenCV 的环境中直接执行 `PYTHONPATH=src python3 examples/check_metal.py`。脚本强制使用 Metal，核对普通纸与 CPU 的结果，再从空纸逐张检查 15 种画材的笔中状态、终帧和重开。测试文件仅写入临时目录。详细内核检查见[验收说明](examples/METAL.md)。
-
-Mac 上 `auto` 和 `gpu` 首选 Metal，`metal` 锁定该后端，`opencl` 可显式试用系统 OpenCL。普通纸用 CPU 计算双精度覆盖和纹理，Metal 负责按顺序混色。工作室用 Metal 计算笔触接触和相应材质内核，仍有 CPU 步骤。旧版非工作室的特殊纸张需要双精度，在 `auto` 下用 CPU。没有 Metal 设备时只有普通稿的 `auto` 可转 CPU。编译、运行或像素复演失败都会报错。跨设备重开请用副本，尚未核实 Mac 实机效果、性能及与 Windows 的像素一致性。
-
-### 可选画材与画法
-
-普通稿可直接跳到第二步。试高级画材时，在上面的环境中加装 `atelier`，包含 SciPy 和 OpenCV。以下命令在下载 wheel 的目录执行。源码用户改用 `python -m pip install ".[atelier]"`。
-
-```powershell
-uv pip install --python .venv/Scripts/python.exe ".\tinghua_engine-0.3.0a9-py3-none-any.whl[atelier]"
-tinghua guide practice
-tinghua sample wet-oil contact.png
-tinghua swatch monet light.png
-tinghua guide wash-ink
-tinghua sample wash-ink wash.png
-tinghua new-work paper.th --atelier ink --design 360 240
-tinghua review paper.th blank.png
-```
-
-`sample` 试一种材料的接触，`swatch` 试一种观察和落笔方法。`tinghua studies` 列出 15 种画材选项和 7 组画法。每个预设都能单用、改写或舍弃。画材接触用 GPU，部分材料响应和显色仍用 CPU。没有等价设备时可以用 `review` 查看已存稿，不能在 CPU 上重画这些材料。14 种可调设计尺寸，固定二倍采样。双面回印使用两张配准的 480 × 360 纸面。
-
-**接手已有稿。** `new` 或 `demo` 建的画用下文的 `agent`。`new-work` 或 `Painting.save` 的操作稿用 `work`。运行 `tinghua work --schema` 查看协议，试试 `'{"op":"index"}' | tinghua work paper.th`。要拿到普通稿的操作稿副本，在第二步完成后执行 `tinghua new-work study.th --from-sheet still.th`。保留原文件才能保留旧历史。0.2 不能读新格式。旧安装步骤和下载见[0.2 版](https://github.com/hmhm2333/tinghua/releases/tag/v0.2.0-alpha.3)。
+下面的示范用普通纸即可。想试油彩、水墨或查看 GPU 要求，见[笔刷、画材与动画](#笔刷画材与动画)。
 
 ### 2. 新建白纸，另画一幅静物
 
@@ -167,7 +146,19 @@ tinghua redo still.th --if-current $back.current
 
 ## 接入自己的 Agent
 
-沿用上面的例子，只把第三步中允许分享的笔号和颜色交给 Agent。可以这样说：“把这三笔改成深浅不同的紫色，最亮的一笔仍然最亮。只返回 JSON 数组，每项只写 `id` 和 `rgb`。”核对笔号及颜色值（0 到 255 的整数），再把数据填进 `$edits`。不要把来宾的回复当作代码执行。
+安装后，可以把这段话交给能运行本地命令、能看图的 Agent。
+
+> 先运行 `tinghua skill` 读一下画法。用听画从白纸画一枝弯向水面的芦苇。我想从倒影断开的地方看出风来。画到一半先给我看看，最后把可改的 `.th` 和 PNG 一起留下。
+
+### 画者需要哪些资料？
+
+- **工作方法。** 运行 `tinghua skill` 读取[随包 Skill](src/tinghua/SKILL.md)。如果宿主从目录发现技能，可以用 `tinghua skill --export ./skills/tinghua` 导出到它识别的新目录。导出不会覆盖已有文件或改动宿主配置。升级后记得更新导出的副本。
+- **参考画。** 让实际落笔的 Agent 打开原图。保存中稿后，运行 `tinghua review draft.th check.png`，打开 PNG 与原图对照。[临摹和看稿](AGENT_GUIDE.md#临摹和看稿)里有两稿并排查看的方法。
+- **技法和原作。** 先用 `tinghua guide practice` 按问题找画法。比如 `tinghua guide vuillard --export reading --code` 会导出一页导读和可修改的局部笔迹代码。需要两幅馆藏原作时，先解压[同版本原作包](https://github.com/hmhm2333/tinghua/releases/tag/v0.3.0-alpha.9)，再给命令加上 `--references references`。产品示例与接画演示不随导读交给画者。
+
+### 试一次交接
+
+沿用蓝壶静物的例子，只把第三步中允许分享的笔号和颜色交给 Agent。可以这样说：“把这三笔改成深浅不同的紫色，最亮的一笔仍然最亮。只返回 JSON 数组，每项只写 `id` 和 `rgb`。”核对笔号及颜色值（0 到 255 的整数），再把数据填进 `$edits`。不要把来宾的回复当作代码执行。
 
 - **宿主选文件。** 只打开可信的本地作品，预先确定允许改哪些笔和 PNG 输出位置。每次用 `tinghua agent still.th` 从标准输入读一个 JSON 对象，或用 `--request request.json` 读 UTF-8 文件。工具名填入顶层 `op`，其余参数与它同级。失败时命令以非零状态退出，并向标准错误输出 JSON。
 - **来宾提方案。** `tinghua/1` 默认提供 `index`、`strokes`、`view` 和 `preview`。`view` 默认返回字符采样和色表。加 `--output view.png` 后，宿主可按授权把图片交给视觉模型。查询工具和导出 PNG 都不会自动把图片发给模型。
@@ -192,6 +183,45 @@ tinghua desk sketch.th
 从源码目录用一张默认空白纸试试 `tinghua desk sketch.th --stream-painter examples/stream_painter.py`。输入一句话，示例会画一只飞鸟。画者先提交左翼，等画台返回实际画面和源笔后，才从左翼末端接出右翼。这是固定的协议示范。接入自己的程序前先阅读[往返协议](FORMAT.md#live-drawing)。
 
 自由描述需要另接可信画者，例如 `tinghua desk sketch.th --painter my_painter.py`。这段程序以你的权限运行，每次提交时会收到原话、整幅 PNG 和当前所有源笔，包括被遮住的笔。请先核对数据去向，详见[画者协议](FORMAT.md)。
+
+## 笔刷、画材与动画
+
+[从第一笔开始](src/tinghua/guides/START.md) · [试画材](src/tinghua/guides/SAMPLES.md) · [按问题找画法](src/tinghua/guides/PRACTICE.md) · [笔刷与画法](examples/README.zh-CN.md) · [用 Python 作画](ATELIER.md) · [操作稿](ACTION_WORK.md) · [Agent 第一笔](AGENT_GUIDE.md)
+
+**逐笔回放**展示现存的笔迹如何组成这幅画。**动画**表现画里的事物如何随时间变化。用 [`tinghua.frames.redraw`](src/tinghua/SKILL.md#redraw-every-animation-frame) 可以从空纸开始，按源笔完整重画每一帧并复验。
+
+想沿同一路径分次落色，读 `tinghua guide passes`。想控制提按与顿挫，读 `tinghua guide pace`。相邻画面之间想保留笔性，读 `tinghua guide continuity`。加 `--export study --code` 可以只带走这一页和可改源码。三项都不附图版。
+
+### 渲染设备
+
+普通纸在 Windows 优先用 OpenCL，在 macOS 优先用 Metal。工作室需要支持的 GPU 和 `atelier` 依赖。Windows NVIDIA OpenCL 已实测，macOS Metal 待真机验收，Linux 暂无工作室后端。
+
+**普通稿的渲染设备**　`tinghua device` 显示实际选择和原因。默认 `auto` 在 64 位 Windows 优先用支持双精度（`cl_khr_fp64`）和在线编译的 OpenCL GPU。缺少支持时用 NumPy。Windows 路径准备在 CPU，GPU 计算笔触覆盖、纹理和混色。单次小图可能花更多时间在驱动初始化上。用 `$env:TINGHUA_DEVICE = "cpu"` 强制 CPU，设为 `"gpu"` 时缺设备会报错，设为 `"auto"` 恢复。编译和运行错误会直接报告。遇到复演差异请保留原作，按下文比较。
+
+### Mac 上验证 Metal（实验性）
+
+在解开的同版源码目录中，用已有 Python 3.12 以上且安装了 `tinghua-engine[atelier]` 的环境运行 `python3 examples/check_metal.py`。也可以在具备 NumPy、SciPy 和 OpenCV 的环境中直接执行 `PYTHONPATH=src python3 examples/check_metal.py`。脚本强制使用 Metal，核对普通纸与 CPU 的结果，再从空纸逐张检查 15 种画材的笔中状态、终帧和重开。测试文件仅写入临时目录。详细内核检查见[验收说明](examples/METAL.md)。
+
+Mac 上 `auto` 和 `gpu` 首选 Metal，`metal` 锁定该后端，`opencl` 可显式试用系统 OpenCL。普通纸用 CPU 计算双精度覆盖和纹理，Metal 负责按顺序混色。工作室用 Metal 计算笔触接触和相应材质内核，仍有 CPU 步骤。旧版非工作室的特殊纸张需要双精度，在 `auto` 下用 CPU。没有 Metal 设备时只有普通稿的 `auto` 可转 CPU。编译、运行或像素复演失败都会报错。跨设备重开请用副本，尚未核实 Mac 实机效果、性能及与 Windows 的像素一致性。
+
+### 可选画材与画法
+
+试高级画材时，在上面的环境中加装 `atelier`，包含 SciPy 和 OpenCV。以下命令在 Windows 上下载 wheel 的目录中执行。源码用户改用 `python -m pip install ".[atelier]"`。
+
+```powershell
+uv pip install --python .venv/Scripts/python.exe ".\tinghua_engine-0.3.0a9-py3-none-any.whl[atelier]"
+tinghua guide practice
+tinghua sample wet-oil contact.png
+tinghua swatch monet light.png
+tinghua guide wash-ink
+tinghua sample wash-ink wash.png
+tinghua new-work paper.th --atelier ink --design 360 240
+tinghua review paper.th blank.png
+```
+
+`sample` 试一种材料的接触，`swatch` 试一种观察和落笔方法。`tinghua studies` 列出 15 种画材选项和 7 组画法。每个预设都能单用、改写或舍弃。画材接触用 GPU，部分材料响应和显色仍用 CPU。没有等价设备时可以用 `review` 查看已存稿，不能在 CPU 上重画这些材料。14 种可调设计尺寸，固定二倍采样。双面回印使用两张配准的 480 × 360 纸面。
+
+**接手已有稿。** `new` 或 `demo` 建的画用 `agent`。`new-work` 或 `Painting.save` 的操作稿用 `work`。运行 `tinghua work --schema` 查看协议，试试 `'{"op":"index"}' | tinghua work paper.th`。要拿到普通稿的操作稿副本，在第二步完成后执行 `tinghua new-work study.th --from-sheet still.th`。保留原文件才能保留旧历史。0.2 不能读新格式。旧安装步骤和下载见[0.2 版](https://github.com/hmhm2333/tinghua/releases/tag/v0.2.0-alpha.3)。
 
 ## 定位、导出与复演
 

@@ -1,24 +1,28 @@
 # Tinghua · 听画
 
-**0.3.0a9 · [GitHub pre-release](https://github.com/hmhm2333/tinghua/releases/tag/v0.3.0-alpha.9)** · [Author tools](src/tinghua/guides/STUDIO.md) · [Start painting](src/tinghua/guides/START.md) · [Try materials](src/tinghua/guides/SAMPLES.md) · [Action works](ACTION_WORK.md)
+**Make painting a core skill for AI agents.**
 
-**Using Tinghua with an agent**　Run `tinghua skill` to read the [painting workflow](src/tinghua/SKILL.md), or `tinghua skill --export ./skills/tinghua` to write the same `SKILL.md` into a new directory. Choose a location your host recognizes. Export leaves existing skills and host settings alone. Use `from tinghua.frames import redraw` to render and verify complete animation frames.
+Tinghua is a programmable painting engine that runs locally. Your agent can start on a blank canvas, write its own brush techniques in Python, inspect the result and keep painting. You can change your mind along the way, right down to which strokes should stay.
 
-**Painting from a reference**　Open the reference in the drawing agent’s own session. Save a draft, run `tinghua review draft.th check.png` and open the PNG alongside the reference. Keep a copy before revising. The [bundled Skill](src/tinghua/SKILL.md#paint-from-a-reference) describes how to compare drafts. If your host uses a previously exported Skill, refresh that copy after upgrading.
+[简体中文](README.zh-CN.md) · [Get started](#first-ten-minutes) · [Connect an agent](#connect-your-own-agent) · [Download 0.3.0a9 (alpha)](https://github.com/hmhm2333/tinghua/releases/tag/v0.3.0-alpha.9) · [MIT](LICENSE)
 
-[简体中文](README.zh-CN.md) · [Agent guide (中文)](AGENT_GUIDE.md) · [Brushes and techniques](examples/README.md) · [File format and protocol](FORMAT.md)
+> Keep the flowers and the bicycle. Turn the awning blue and let an orange cat nap in the sun.
 
-**Painting from a blank canvas** · Run `tinghua guide practice` or export one short Chinese reading with `tinghua guide vuillard --export reading --code`. Add `--references references` to include two museum originals from the optional [originals archive](https://github.com/hmhm2333/tinghua/releases/tag/v0.3.0-alpha.9) after extracting it. Product demos and rendered studies stay out of this handoff.
+![Seaside flower market before and after an agent handoff. The red awning turns blue and a sleeping orange cat appears beside the bicycle.](assets/market-handoff.jpg)
 
-For an editable brush technique, try `tinghua guide passes` (linked ink passes), `tinghua guide pace` (relative brush travel), or `tinghua guide continuity` (repeatable variation across drawings). Add `--export study --code` to take just the reading and Python source. These three need no reference pack.
+*Seaside flower market.* A second agent worked on a copy using the strokes and a character grid of the scene. It changed 878 awning strokes and added 332 for the cat and sunlight. **The other 17,909 strokes kept their original values and order.**
 
-**Tinghua is a GPU-accelerated painting engine for people and AI agents.** Start with a blank page, preview each change, and choose what to keep. A local `.th` file preserves the path, width, pressure, color and order of every stroke.
+## What makes a painting editable?
 
-Share one work across the CLI, Python and the local browser desk. Plain paper prefers OpenCL on Windows and Metal on macOS. The studio needs a GPU and the atelier extra. Windows NVIDIA OpenCL is tested. macOS Metal awaits hardware validation. Linux has no studio backend. Bring your own agent.
+Two people can remember the same market differently. One remembers the flowers. The other remembers the light coming through the awning. As a painting takes shape, you can point out what you want the agent to notice.
 
-![Two versions of a seaside flower market. The red awning turns blue and an orange cat appears beside the bicycle.](assets/market-handoff.jpg)
+A Tinghua `.th` file saves the picture and the strokes that made it, including their paths, widths, pressure, colors and order. To change the light, an agent can revise the early strokes beneath the flowers or lay new paint over them.
 
-*Seaside flower market, before and after a handoff.* The second agent worked from a copy of the drawing, using stroke data and a sampled character grid. It changed 878 awning strokes and added 332 for the cat and sunlight. It left the other 17,909 strokes in place, unchanged.
+- **Direct the painting as it takes shape.** Watch strokes appear on the [browser desk](#optional-browser-desk). Pause, keep what you see and change direction. The CLI and Python can work on the same file without a window.
+- **Invent a brush technique for one picture.** An agent can write a [small Python function](src/tinghua/guides/STUDIO.md) to vary pressure along a reed or break up a reflection. Tinghua renders the marks on the chosen material. Keep the script alongside the work if you want to change the function later.
+- **Choose what to keep.** Preview an edit before saving it. A new agent can inspect the saved strokes and propose a change without the original conversation. Share any artistic intent that the marks alone cannot convey.
+
+Connect your own agent for free-form prompts. The host controls which images the agent sees, what it may edit and where data goes.
 
 ## First ten minutes
 
@@ -65,32 +69,7 @@ tinghua --help
 tinghua device
 ```
 
-**Rendering ordinary sheets**　`tinghua device` reports the selection and reason. The default `auto` prefers an OpenCL GPU with a compiler and `cl_khr_fp64` on 64-bit Windows. It uses NumPy when support is absent. On this Windows route the CPU prepares paths. The GPU computes coverage, texture and blending. Driver startup can dominate a small one-off drawing. Use `$env:TINGHUA_DEVICE = "cpu"` for CPU, `"gpu"` to require a GPU, or `"auto"` to restore selection. Build and runtime errors are reported. Keep the original and compare as described below if replay differs.
-
-### Checking Metal on a Mac (experimental)
-
-From the matching source archive, run `python3 examples/check_metal.py` in a Python 3.12+ environment with the atelier extra. To test from source with NumPy, SciPy and OpenCV available, run `PYTHONPATH=src python3 examples/check_metal.py`. This requires real Metal execution. It checks plain pixels against CPU, then compares mid-stroke previews, final frames and saved replay for all 15 studio materials in a temporary directory. See [kernel checks](examples/METAL.md).
-
-On macOS, `auto` and `gpu` prefer Metal. Select `metal` to require it or `opencl` to try system OpenCL. Plain paper keeps FP64 brush coverage and texture on CPU and blends in order on Metal. The studio runs contact and material kernels on Metal alongside CPU processing. Legacy special papers outside the studio require FP64 and use CPU in `auto`. Only ordinary rendering in `auto` can fall back to CPU for a missing device. Compilation, execution and replay errors surface. Keep a copy when switching devices. Mac hardware results, speed and cross-device pixel equality remain unverified.
-
-### Optional material studio
-
-For ordinary sheets, skip to step 2. To try studio materials, add the `atelier` extra (SciPy and OpenCV) to the same environment. Run the commands below from the wheel folder. For a source installation, use `python -m pip install ".[atelier]"` instead of the first command.
-
-```powershell
-uv pip install --python .venv/Scripts/python.exe ".\tinghua_engine-0.3.0a9-py3-none-any.whl[atelier]"
-tinghua guide start
-tinghua sample wet-oil contact.png
-tinghua guide wash-ink
-tinghua sample wash-ink wash.png
-tinghua swatch monet light.png
-tinghua new-work paper.th --atelier ink --design 360 240
-tinghua review paper.th blank.png
-```
-
-`sample` tries a material. `swatch` tries a way of painting. `tinghua studies` lists 15 material choices and seven optional studies. Borrow one brush, change the pressure or ignore the presets. Contact runs on the GPU. Some material response and color calculations run on CPU. Without a supported GPU, use `review` to inspect saved pixels. Studio replay needs its original material backend. Fourteen materials support custom design dimensions at 2× sampling. Transfer uses two registered 480 × 360 faces.
-
-**Continuing a drawing.** Use `agent` below for `new` and `demo` sheets. For `new-work` and `Painting.save` use `work`. Try `tinghua work --schema` and `'{"op":"index"}' | tinghua work paper.th`. After step 2, `tinghua new-work study.th --from-sheet still.th` copies the current sheet into a new action work. Keep the original for its history. Version 0.2 cannot read the new formats. See the [0.2 release](https://github.com/hmhm2333/tinghua/releases/tag/v0.2.0-alpha.3) for older installations.
+For brush and GPU options, see [materials and rendering devices](#brushes-materials-and-animation). The following demo runs on ordinary paper.
 
 ### 2. Start a blank page and export the demo
 
@@ -167,7 +146,19 @@ Repeat the PATH line from step 1 to use the short commands below.
 
 ## Connect your own agent
 
-For this example, share only the approved IDs and colors from step 3. Ask the agent to “suggest three shades of violet for these strokes, keeping the lightest one light. Return a JSON array of objects with `id` and `rgb` only.” Check the IDs and RGB values (integers from 0 to 255) before using them in `$edits`. Never run a guest's reply as code.
+Once Tinghua is installed, try this in an agent session that can run local commands and view images.
+
+> Read `tinghua skill`. On blank paper, paint a reed bending over water. I want to see the wind in the gaps in its reflection. Show me a draft before you finish, and save the editable `.th` alongside the PNG.
+
+### Give the painter the right context
+
+- **Workflow.** Run `tinghua skill` for the [bundled Skill](src/tinghua/SKILL.md). If the host discovers skills in a folder, use `tinghua skill --export ./skills/tinghua` with a new directory it recognizes. Export leaves existing files and host settings alone. Refresh exported copies after an upgrade.
+- **Reference.** Open the image in the session that draws. Save a draft, run `tinghua review draft.th check.png` and open the PNG alongside the reference. The [reference workflow](src/tinghua/SKILL.md#paint-from-a-reference) explains how to compare revisions.
+- **Technique.** Start with `tinghua guide practice`. For a short guide in Chinese and editable Python marks, try `tinghua guide vuillard --export reading --code`. To include two museum originals, extract the optional [originals archive](https://github.com/hmhm2333/tinghua/releases/tag/v0.3.0-alpha.9) first and add `--references references`. Product demos and rendered studies stay out of this handoff.
+
+### Try a handoff
+
+For the blue jug example, share only the approved IDs and colors from step 3. Ask the agent to “suggest three shades of violet for these strokes, keeping the lightest one light. Return a JSON array of objects with `id` and `rgb` only.” Check the IDs and RGB values (integers from 0 to 255) before using them in `$edits`. Never run a guest's reply as code.
 
 - **Host** — Choose the trusted local work, permitted edits and fresh output paths. Pass one JSON object to `tinghua agent still.th` on stdin or use `--request request.json` with UTF-8. Use the tool name as `op` and put arguments beside it. Failures produce JSON on stderr and a nonzero exit code.
 - **Guest** — The default `tinghua/1` tools are `index`, `strokes`, `view` and `preview`. A `view` request returns a character grid and palette by default. With `--output view.png`, the host can pass an approved image to a visual model. Discovering tools or writing a PNG doesn't send it to a model.
@@ -192,6 +183,45 @@ The desk uses a local loopback address. Use `--no-browser` to print the address 
 From the source checkout, try `tinghua desk sketch.th --stream-painter examples/stream_painter.py` on a blank default sheet. Enter any prompt. This scripted example draws one wing, waits for the actual image and strokes, then joins the other wing at the first one's tip. See the [round-trip protocol](FORMAT.md#live-drawing) before connecting a trusted program.
 
 Free-form prompts require a separate trusted program, e.g. `tinghua desk sketch.th --painter my_painter.py`. It runs with your permissions and receives the prompt, full PNG and all current strokes, including hidden ones. Check where it sends data before using it. See the [painter protocol](FORMAT.md).
+
+## Brushes, materials and animation
+
+[First marks](src/tinghua/guides/START.md) · [Material samples](src/tinghua/guides/SAMPLES.md) · [Studies](src/tinghua/guides/PRACTICE.md) · [Brushes and techniques](examples/README.md) · [Painting in Python](ATELIER.md) · [Action works](ACTION_WORK.md) · [Agent guide (中文)](AGENT_GUIDE.md)
+
+**Stroke replay** shows how the surviving marks build up a painting. **Animation** shows the subject changing over time. Use [`tinghua.frames.redraw`](src/tinghua/SKILL.md#redraw-every-animation-frame) to draw each complete frame from source strokes on a fresh sheet and verify the result.
+
+Try `tinghua guide passes` for linked ink passes, `tinghua guide pace` for relative brush travel or `tinghua guide continuity` for repeatable variation across drawings. Add `--export study --code` for the reading and Python source. These three need no reference pack.
+
+### Rendering devices
+
+Ordinary sheets prefer OpenCL on Windows and Metal on macOS. The studio requires a supported GPU and the `atelier` extra. Windows NVIDIA OpenCL has been tested. Metal awaits Mac hardware validation. Linux has no studio backend.
+
+**Rendering ordinary sheets**　`tinghua device` reports the selection and reason. The default `auto` prefers an OpenCL GPU with a compiler and `cl_khr_fp64` on 64-bit Windows. It uses NumPy when support is absent. On this Windows route the CPU prepares paths. The GPU computes coverage, texture and blending. Driver startup can dominate a small one-off drawing. Use `$env:TINGHUA_DEVICE = "cpu"` for CPU, `"gpu"` to require a GPU, or `"auto"` to restore selection. Build and runtime errors are reported. Keep the original and compare as described below if replay differs.
+
+### Checking Metal on a Mac (experimental)
+
+From the matching source archive, run `python3 examples/check_metal.py` in a Python 3.12+ environment with the atelier extra. To test from source with NumPy, SciPy and OpenCV available, run `PYTHONPATH=src python3 examples/check_metal.py`. This requires real Metal execution. It checks plain pixels against CPU, then compares mid-stroke previews, final frames and saved replay for all 15 studio materials in a temporary directory. See [kernel checks](examples/METAL.md).
+
+On macOS, `auto` and `gpu` prefer Metal. Select `metal` to require it or `opencl` to try system OpenCL. Plain paper keeps FP64 brush coverage and texture on CPU and blends in order on Metal. The studio runs contact and material kernels on Metal alongside CPU processing. Legacy special papers outside the studio require FP64 and use CPU in `auto`. Only ordinary rendering in `auto` can fall back to CPU for a missing device. Compilation, execution and replay errors surface. Keep a copy when switching devices. Mac hardware results, speed and cross-device pixel equality remain unverified.
+
+### Optional material studio
+
+To try studio materials, add the `atelier` extra (SciPy and OpenCV) to the same environment. Run the commands below from the wheel folder on Windows. For a source installation, use `python -m pip install ".[atelier]"` instead of the first command.
+
+```powershell
+uv pip install --python .venv/Scripts/python.exe ".\tinghua_engine-0.3.0a9-py3-none-any.whl[atelier]"
+tinghua guide start
+tinghua sample wet-oil contact.png
+tinghua guide wash-ink
+tinghua sample wash-ink wash.png
+tinghua swatch monet light.png
+tinghua new-work paper.th --atelier ink --design 360 240
+tinghua review paper.th blank.png
+```
+
+`sample` tries a material. `swatch` tries a way of painting. `tinghua studies` lists 15 material choices and seven optional studies. Borrow one brush, change the pressure or ignore the presets. Contact runs on the GPU. Some material response and color calculations run on CPU. Without a supported GPU, use `review` to inspect saved pixels. Studio replay needs its original material backend. Fourteen materials support custom design dimensions at 2× sampling. Transfer uses two registered 480 × 360 faces.
+
+**Continuing a drawing.** Use `agent` for `new` and `demo` sheets. For `new-work` and `Painting.save` use `work`. Try `tinghua work --schema` and `'{"op":"index"}' | tinghua work paper.th`. After step 2, `tinghua new-work study.th --from-sheet still.th` copies the current sheet into a new action work. Keep the original for its history. Version 0.2 cannot read the new formats. See the [0.2 release](https://github.com/hmhm2333/tinghua/releases/tag/v0.2.0-alpha.3) for older installations.
 
 ## Coordinates, export and replay
 
