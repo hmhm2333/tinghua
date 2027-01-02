@@ -5,6 +5,7 @@ from .contact_check import contact_check, piercing_edges
 from .correction import observe, revise
 from .material import MaterialTrack, solve_material, visible_samples
 from .obstacles import SphereContact, SurfaceContact, sphere_check
+from .passage import Crossing, DrawingRequest, PassageReport, moving_crossings, paper_distance, passage_check
 from .skin import Band, Seam, Skin
 from .source import GuideTake, SourceTake, linear, transfer
 from .stroke import Attachment, StrokeMotion
@@ -13,8 +14,11 @@ from .surface import StrokeSurface
 __all__ = [
     "Attachment",
     "Band",
+    "Crossing",
+    "DrawingRequest",
     "GuideTake",
     "MaterialTrack",
+    "PassageReport",
     "Seam",
     "Skin",
     "SourceTake",
@@ -26,7 +30,10 @@ __all__ = [
     "corner_check",
     "fixed_crossings",
     "linear",
+    "moving_crossings",
     "observe",
+    "paper_distance",
+    "passage_check",
     "piercing_edges",
     "revise",
     "solve_material",
