@@ -32,6 +32,10 @@ def _guidance():
     return dict(
         guide='tinghua guide observation',
         motion='tinghua guide motion',
+        revision='For revisions read tinghua skill and the work notes. Recover approved effects '
+                 'and source strokes by scope. State what to keep and change. Compare each affected '
+                 'effect to its own reference at the same scale and event. Restore losses, keep '
+                 'trials separate and update only choices the user confirms.',
         uncertain='For stills and motion inspect supplied evidence first. If unsure, proactively '
                   'search and view real references when allowed. For motion watch before and '
                   'after the event. Respect privacy and offline limits. Mark unresolved details. '

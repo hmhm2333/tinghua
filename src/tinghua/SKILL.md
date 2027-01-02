@@ -7,6 +7,15 @@ description: Use Tinghua (听画引擎) for original stroke painting, editing .t
 
 Use the installed Tinghua engine. After upgrading, refresh this text with `tinghua skill`. Run `tinghua` or `python -m tinghua` in the same environment as the drawing program. The engine and replay work offline. It does not install dependencies, choose a model, or authorize sharing work.
 
+## Carry approved effects across revisions
+
+- **Recover the references.** When revising or handing off a work, check its own notes (such as `创作原则.md`) up to the work root and read the latest feedback. Open the relevant images or clips and locate their source strokes. The best reference for timing may be several drafts older than the one for shape. Say which evidence is missing.
+- **Name the change.** Briefly state what to keep, what to fix and where to look. Distinguish the user's observation from Astra's proposed remedy. If a turn feels rushed, try a longer pause without losing the approved turn.
+- **Trace the impact.** Preserve exact marks when requested, including order and necessary paper history. For a visual effect, identify the visible relationship and allow fresh marks. Check where shared brushes, seeds, occlusion, inbetweens or timing may affect other approved passages. Keep deliberate departures as separate trials.
+- **Check early.** As soon as the rough drawing reads, check the effect most at risk. After the longer pause, does the figure still turn to look at the same subject? Check again after inbetweening or painting.
+- **Review both outcomes.** Compare the change and each affected choice against its own reference at the same scale. Check the whole and the detail. Align motion by event or beat, inspect both sides and play at speed with sound when present. Restore accidental losses and recheck. If goals conflict, keep both versions and explain the tradeoff. Report what you inspected and what remains unverified.
+- **Update only what feedback settles.** For recurring work, maintain one short note with the work. Separate whole-work decisions, local choices and trials. Record the user's evidence, scope, visible effect, review point and editable source. Keep the prior reference and reason when replacing a decision. Only explicit instructions or user approval establish a choice. An unreviewed delivery, `Work.accept` or a successful replay cannot do so. Keep taste specific to the work.
+
 ## Before drawing — who does what
 
 - **Stills and motion.** Inspect the supplied work first. When uncertain about a relationship, proactively search for and view relevant visual references using the host when allowed. For motion, observe the lead-in, event and response. Respect offline, source-only and privacy limits. If evidence remains missing, label the uncertainty and try an alternate drawing. Never invent a body model or script the entire action to fill an observation gap.
