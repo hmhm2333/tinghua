@@ -27,7 +27,7 @@ Use the installed Tinghua engine. After upgrading, refresh this text with `tingh
 
 ## Select the computation before drawing
 
-Tinghua 0.3.0 treats a stroke as a small observed surface. Astra chooses which marks share a material identity, which can separate and which connections must survive occlusion. When the style or brush changes, compose fresh groups and match the intended action and timing. Never assume identical stroke counts, order or silhouettes across styles.
+Tinghua 0.3.1 treats a stroke as a small observed surface. Astra chooses which marks share a material identity, which can separate and which connections must survive occlusion. When the style or brush changes, compose fresh groups and match the intended action and timing. Never assume identical stroke counts, order or silhouettes across styles.
 
 - **Face sketches.** Use `tinghua between keys.json` for a short CPU check. Inspect `blocked` and `checks` before exporting. Run `tinghua guide observation` for the input format. The command does not run the following Python solvers.
 - **Sparse or dense drawings.** In `tinghua.motion`, use `assess_sparse` on a few matched drawings with known event windows. Keep omitted drawings out of the prediction. For an existing take use `replaceable` or `reduce_keys` with locked events and local checks. Recheck the full span after pruning.

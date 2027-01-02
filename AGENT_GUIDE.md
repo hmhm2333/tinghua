@@ -4,6 +4,8 @@
 
 静态图和动画遇到不确定的视觉关系，先看现有原相，必要时按宿主权限主动搜索和观察。命令行 `agent --schema` 和 `work --schema` 的 guidance 指向 `tinghua guide observation`。`between` 返回的 checks 按实际触发原因归集格号和复看动作，next 区分先处理阻断和进入试绘。它们只提供提示，不赋予联网、写入或取用权限。
 
+多轮重绘时，`agent --schema`、`work --schema` 和 `between` 的 `guidance.revision` 提醒 Astra 找回各项认可效果对应的旧稿与源笔。先读作品已有的创作记录，说明保留什么、改什么、在哪里复核。按同尺度、同事件对照实画。用户反馈只更新涉及的部分。引擎不会自动读取作品记录或替用户确认取舍。
+
 ## 从起形到逐格复演
 
 读 `tinghua guide observation` 和 `tinghua guide motion`。Astra 先观察原相和上一张实画，判断主动方、动作对象、回应和需要连续的笔面。动作可以没有对象。看不清的接触或遮挡要主动求证。换画风时按新笔刷组织笔群，保留有依据的对应关系。

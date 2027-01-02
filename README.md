@@ -4,7 +4,7 @@
 
 Tinghua is a programmable painting engine that runs locally. Your agent can start on a blank canvas, write its own brush techniques in Python, inspect the result and keep painting. You can change your mind along the way, right down to which strokes should stay.
 
-[简体中文](README.zh-CN.md) · [Get started](#first-ten-minutes) · [Connect an agent](#connect-your-own-agent) · [Animate with Astra](#how-astra-and-tinghua-animate) · [Download 0.3.0](https://github.com/hmhm2333/tinghua/releases/tag/v0.3.0) · [MIT](LICENSE)
+[简体中文](README.zh-CN.md) · [Get started](#first-ten-minutes) · [Connect an agent](#connect-your-own-agent) · [Animate with Astra](#how-astra-and-tinghua-animate) · [Download 0.3.1](https://github.com/hmhm2333/tinghua/releases/tag/v0.3.1) · [MIT](LICENSE)
 
 > Keep the flowers and the bicycle. Turn the awning blue and let an orange cat nap in the sun.
 
@@ -35,21 +35,21 @@ The built-in demo paints **flowers in a blue jug**. The market above is a separa
 ```sh
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install ./tinghua_engine-0.3.0-py3-none-any.whl
+python -m pip install ./tinghua_engine-0.3.1-py3-none-any.whl
 tinghua device --capabilities
 tinghua demo flowers.th
 tinghua desk flowers.th
 ```
 
-Press Ctrl+C to stop the desk. For studio materials, run `python -m pip install "./tinghua_engine-0.3.0-py3-none-any.whl[atelier]"` in the same environment and follow the [Metal checks](examples/METAL.md). For CPU-only plain paper, set `export TINGHUA_DEVICE=cpu` before drawing.
+Press Ctrl+C to stop the desk. For studio materials, run `python -m pip install "./tinghua_engine-0.3.1-py3-none-any.whl[atelier]"` in the same environment and follow the [Metal checks](examples/METAL.md). For CPU-only plain paper, set `export TINGHUA_DEVICE=cpu` before drawing.
 
 **Windows**　Use Python 3.12 and PowerShell 7.4+ on Windows. Choose one route below and stay in the same window. Stop if a command fails.
 
-**Wheel.** Download `tinghua_engine-0.3.0-py3-none-any.whl` from [GitHub Releases](https://github.com/hmhm2333/tinghua/releases/tag/v0.3.0) and open an empty working folder containing that file. This route uses uv and requires cached NumPy 2.x or network access. For offline docs, examples and the agent guide, also download and unpack the matching source archive.
+**Wheel.** Download `tinghua_engine-0.3.1-py3-none-any.whl` from [GitHub Releases](https://github.com/hmhm2333/tinghua/releases/tag/v0.3.1) and open an empty working folder containing that file. This route uses uv and requires cached NumPy 2.x or network access. For offline docs, examples and the agent guide, also download and unpack the matching source archive.
 
 ```powershell
 python -m venv --without-pip .venv
-uv pip install --python .venv/Scripts/python.exe .\tinghua_engine-0.3.0-py3-none-any.whl
+uv pip install --python .venv/Scripts/python.exe .\tinghua_engine-0.3.1-py3-none-any.whl
 ```
 
 **Install from source.** If you already have a source checkout, run the following next to `pyproject.toml`. Pip may need network access for build dependencies and NumPy.
@@ -151,8 +151,9 @@ Once Tinghua is installed, try this in an agent session that can run local comma
 ### Give the painter the right context
 
 - **Workflow.** Run `tinghua skill` for the [bundled Skill](src/tinghua/SKILL.md). If the host discovers skills in a folder, use `tinghua skill --export ./skills/tinghua` with a new directory it recognizes. Export leaves existing files and host settings alone. Refresh exported copies after an upgrade.
+- **Revisions.** If the reed needs a new colour, keep the gaps that made the wind visible. Open the draft and source strokes the user chose for each effect. Compare the rough drawing and final image at the same scale. For motion, align the same event or beat. Keep experiments separate until the user chooses them.
 - **Reference.** Open the image in the session that draws. Save a draft, run `tinghua review draft.th check.png` and open the PNG alongside the reference. The [reference workflow](src/tinghua/SKILL.md#paint-from-a-reference) explains how to compare revisions.
-- **Technique.** Start with `tinghua guide practice`. For a short guide in Chinese and editable Python marks, try `tinghua guide vuillard --export reading --code`. To include two museum originals, extract the optional [originals archive](https://github.com/hmhm2333/tinghua/releases/tag/v0.3.0) first and add `--references references`. Product demos and rendered studies stay out of this handoff.
+- **Technique.** Start with `tinghua guide practice`. For a short guide in Chinese and editable Python marks, try `tinghua guide vuillard --export reading --code`. To include two museum originals, extract the optional [originals archive](https://github.com/hmhm2333/tinghua/releases/tag/v0.3.1) first and add `--references references`. Product demos and rendered studies stay out of this handoff.
 
 ### Try a handoff
 
@@ -225,7 +226,7 @@ On macOS, `auto` and `gpu` prefer Metal. Select `metal` to require it or `opencl
 To try studio materials, add the `atelier` extra (SciPy and OpenCV) to the same environment. Run the commands below from the wheel folder on Windows. For a source installation, use `python -m pip install ".[atelier]"` instead of the first command.
 
 ```powershell
-uv pip install --python .venv/Scripts/python.exe ".\tinghua_engine-0.3.0-py3-none-any.whl[atelier]"
+uv pip install --python .venv/Scripts/python.exe ".\tinghua_engine-0.3.1-py3-none-any.whl[atelier]"
 tinghua guide start
 tinghua sample wet-oil contact.png
 tinghua guide wash-ink
